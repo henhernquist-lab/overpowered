@@ -29,6 +29,7 @@ public static class PrototypeBootstrap
         var lighting=Resources.Load<WorldLighting>("WorldLighting");
         if(lighting!=null)new GameObject("World lighting").AddComponent<WorldLightingDirector>().Initialize(WorldSession.Instance,sun,camera,lighting);
         FireProjectilePool.Create(WorldSession.Instance);
+        VisualPreset.ApplyTo(sun, city); // OFF unless Resources/VisualPreset is enabled: shadows, warm sun, trilight ambient, haze sky
         if (!Application.isBatchMode) { Cursor.lockState = CursorLockMode.Locked; Cursor.visible = false; }
         new GameObject("Prototype HUD").AddComponent<PrototypeHUD>(); // F3 debug panel, pause + Tab menus, defeated notice
         new GameObject("Game HUD").AddComponent<GameHud>();
