@@ -198,9 +198,9 @@ public sealed partial class GameHud
     void BindHero(SuperHeroController hero)
     {
         if (boundHero == hero) return;
-        if (boundHero != null) { boundHero.Jumped -= OnJumped; boundHero.PunchStarted -= OnMelee; boundHero.HurricaneKickStarted -= OnMelee; boundHero.BackflipStarted -= OnBackflip; }
+        if (boundHero != null) { boundHero.Jumped -= OnJumped; boundHero.PunchStarted -= OnMelee; boundHero.HurricaneKickStarted -= OnMelee; boundHero.MarteloKickStarted -= OnMelee; boundHero.BackflipStarted -= OnBackflip; }
         boundHero = hero;
-        if (hero != null) { hero.Jumped += OnJumped; hero.PunchStarted += OnMelee; hero.HurricaneKickStarted += OnMelee; hero.BackflipStarted += OnBackflip; }
+        if (hero != null) { hero.Jumped += OnJumped; hero.PunchStarted += OnMelee; hero.HurricaneKickStarted += OnMelee; hero.MarteloKickStarted += OnMelee; hero.BackflipStarted += OnBackflip; }
     }
     void OnJumped() { DismissBriefing("input: jump"); Performed("move"); }
     void OnMelee() { DismissBriefing("input: melee"); Performed("punch"); }
@@ -224,6 +224,7 @@ public sealed partial class GameHud
         bool free = !w.MenuOpen && !w.PlayerDead && (w.Mode == null || !w.Mode.Paused);
         UpdateAlert(w, accent, now, free && !briefingActive && BannerIdle);   // never over a banner; queued banners go first
         UpdateFeedback(now, accent, free);
+        UpdateParkourHud(w, now, free && !briefingActive && !GameHud.Shown(Briefing));
         UpdateWaypoint(w, accent, objectives && free && !briefingActive && !GameHud.Shown(Briefing));
         UpdatePrompts(w, accent, now, free && !briefingActive && !GameHud.Shown(Briefing));
     }
@@ -406,7 +407,7 @@ public sealed partial class GameHud
         }
         return point;
     }
-    IEnumerable<VisualElement> AvoidList() { yield return LevelGroup; yield return HeatGroup; yield return TopCentre; yield return VitalsGroup; yield return BottomStack; yield return AlertCard; yield return PromptCard; yield return Banner; }
+    IEnumerable<VisualElement> AvoidList() { yield return LevelGroup; yield return HeatGroup; yield return TopCentre; if (bossRoot != null) yield return bossRoot; yield return VitalsGroup; yield return BottomStack; yield return AlertCard; yield return PromptCard; yield return Banner; if (ParkourCard != null) yield return ParkourCard; }
     /// Horizontal direction to a world point relative to the camera heading (degrees clockwise, 0 = ahead).
     public static float HeadingBearing(Camera cam, Vector3 from, Vector3 world)
     {
@@ -505,7 +506,11 @@ public sealed partial class GameHud
         }
         switch (id)
         {
-            case "move": Pair(HudBindings.JumpKey, "JUMP"); if (HudBindings.FlightEquipped(user)) Pair(HudBindings.FlightKey, "HOLD IN THE AIR TO FLY"); break;
+            case "move":
+                Pair(HudBindings.JumpKey, "JUMP");
+                if (user.EquippedSecondary != null)
+                    Pair("F", user.EquippedSecondary.Effect.IsFlight ? "HOLD IN THE AIR TO FLY" : user.EquippedSecondary.DisplayName.ToUpperInvariant());
+                break;
             case "punch": Pair(HudBindings.MeleeKey(user), "PUNCH"); break;
             case "dodge": Pair(HudBindings.BackflipKey, "BACKFLIP TO DODGE"); break;
             case "interact": Pair(HudBindings.InteractKey, "HOLD TO INTERACT"); break;

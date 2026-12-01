@@ -31,10 +31,14 @@ public sealed partial class GameHud : MonoBehaviour
     public VisualElement BottomStack { get; private set; }
     public VisualElement PowerBar { get; private set; }
     public VisualElement MeleeHint { get; private set; }
+    public Label ExpansionLine { get; private set; }
     public Label MessageLine { get; private set; }
     public Label ErrorLine { get; private set; }
     public VisualElement Crosshair { get; private set; }
     public Label LevelValue { get; private set; }
+    /// The level row's caption and XP text exactly as drawn ("LV" for the saved level, "RUN" during an Endless run).
+    public string LevelCaptionText => levelCaption != null ? levelCaption.text : null;
+    public string ExperienceText => xpLabel != null ? xpLabel.text : null;
     public Label TimerValue { get; private set; }
     public Label ObjectiveBody { get; private set; }
     public VisualElement HealthFill { get; private set; }
@@ -76,7 +80,7 @@ public sealed partial class GameHud : MonoBehaviour
         Root = Document.rootVisualElement; Root.name = "game-hud"; Root.pickingMode = PickingMode.Ignore;
         Root.style.position = Position.Absolute; Root.style.left = Root.style.right = Root.style.top = Root.style.bottom = 0;
         Root.style.unityFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf"); Root.style.color = C(CityColor.UiInk);
-        Build(); BuildOverlay(); BuildFeedback();
+        Build(); BuildOverlay(); BuildFeedback(); BuildEnemyFeedback(); BuildParkourHud(); BuildBossBar(); BuildRunModal();
     }
 
     /// Shows or hides the whole HUD (the FPS A/B uses this to measure the legacy IMGUI-only frame).
@@ -169,6 +173,7 @@ public sealed partial class GameHud : MonoBehaviour
         ErrorLine.style.whiteSpace = WhiteSpace.Normal; ErrorLine.style.maxWidth = 620; ErrorLine.style.marginBottom = 8; ErrorLine.style.display = DisplayStyle.None; BottomStack.Add(ErrorLine);
         MessageLine = Text("", 14, ink); MessageLine.name = "hud-message"; MessageLine.style.backgroundColor = Alpha(C(CityColor.UiNavy), .82f); Round(MessageLine, 8); Pad(MessageLine, 6, 14);
         MessageLine.style.whiteSpace = WhiteSpace.Normal; MessageLine.style.maxWidth = 620; MessageLine.style.unityTextAlign = TextAnchor.MiddleCenter; MessageLine.style.marginBottom = 10; MessageLine.style.display = DisplayStyle.None; BottomStack.Add(MessageLine);
+        ExpansionLine=Text("",12,ink); ExpansionLine.name="hud-expansion"; ExpansionLine.style.backgroundColor=Alpha(C(CityColor.UiNavy),.9f); Pad(ExpansionLine,4,10); BottomStack.Add(ExpansionLine);
         PowerBar = Box("hud-powers", FlexDirection.Row); PowerBar.style.alignItems = Align.FlexStart; PanelBox(PowerBar); Pad(PowerBar, 10, 6); BottomStack.Add(PowerBar);
 
         // ---- the only centre element
@@ -178,15 +183,15 @@ public sealed partial class GameHud : MonoBehaviour
     }
 
     // ------------------------------------------------------------------ power bar (built from the loadout)
-    PowerDefinition builtA, builtB; PowerSynergyDefinition builtSynergy; int builtCount; bool builtStrength, built; KeyCode builtKey;
+    PowerDefinition builtA, builtB, builtSecondary; PowerSynergyDefinition builtSynergy; int builtCount; bool builtStrength, built; KeyCode builtKey;
     static bool StrengthEquipped(PowerUser user) => user.Strength != null && user.IsEquipped(user.Strength.Definition);
     /// Allocation-free per-frame check that the loadout still matches what the bar was built from.
-    bool LoadoutChanged(PowerUser user) => !built || user.EquippedA != builtA || user.EquippedB != builtB || user.Synergy != builtSynergy || user.Powers.Count != builtCount ||
+    bool LoadoutChanged(PowerUser user) => !built || user.EquippedA != builtA || user.EquippedB != builtB || user.EquippedSecondary != builtSecondary || user.Synergy != builtSynergy || user.Powers.Count != builtCount ||
         StrengthEquipped(user) != builtStrength || (catalog != null ? catalog.SynergyKey : KeyCode.None) != builtKey;
     static string Signature(PowerUser user, ForgeCatalog forge)
     {
         if (user == null) return "";
-        return $"{user.EquippedA?.Id}|{user.EquippedB?.Id}|{user.Synergy?.Id}|{user.Powers.Count}|{forge?.SynergyKey}|{(user.Strength != null && user.IsEquipped(user.Strength.Definition))}";
+        return $"{user.EquippedA?.Id}|{user.EquippedB?.Id}|{user.EquippedSecondary?.Id}|{user.Synergy?.Id}|{user.Powers.Count}|{forge?.SynergyKey}|{(user.Strength != null && user.IsEquipped(user.Strength.Definition))}";
     }
     /// The slots, in loadout order: every equipped power the player owns, then the synergy.
     /// Without a Forge catalog every owned power is "equipped" (PowerUser.IsEquipped), so they all become slots.
@@ -195,7 +200,7 @@ public sealed partial class GameHud : MonoBehaviour
         var list = new List<PowerRuntime>();
         if (user.Forge != null)
         {
-            foreach (var definition in new[] { user.EquippedA, user.EquippedB })
+            foreach (var definition in new[] { user.EquippedA, user.EquippedB, user.EquippedSecondary })
             { var runtime = user.Powers.Find(p => p.Definition == definition); if (runtime != null && !list.Contains(runtime)) list.Add(runtime); }
         }
         else foreach (var runtime in user.Powers) if (user.Progression.Owns(runtime.Definition)) list.Add(runtime);
@@ -211,6 +216,11 @@ public sealed partial class GameHud : MonoBehaviour
         foreach (var runtime in EquippedPowers(user))
         {
             var d = runtime.Definition;
+            if (d == user.EquippedSecondary)
+            {
+                var divider = Box("secondary-divider"); divider.style.width = 2; divider.style.height = 50; divider.style.marginTop = 11;
+                divider.style.marginLeft = 4; divider.style.marginRight = 4; divider.style.backgroundColor = Alpha(C(CityColor.UiMuted), .35f); PowerBar.Add(divider);
+            }
             PowerBar.Add(Slot(new HudSlot { Id = d.Id, Power = runtime, Glyph = d.MenuIcon, Color = C(d.PaletteColor), Name = d.DisplayName, KeyText = HudBindings.PowerKey(user, runtime), Flight = d.Effect != null && d.Effect.IsFlight }));
         }
         if (user.Synergy != null && user.SynergyRunner != null)
@@ -221,7 +231,7 @@ public sealed partial class GameHud : MonoBehaviour
             PowerBar.Add(Slot(new HudSlot { Id = s.Id, Synergy = s, Glyph = s.Icon, Color = C(s.Primary), Name = s.DisplayName, KeyText = catalog != null ? HudBindings.KeyName(catalog.SynergyKey) : "" }));
         }
         BuiltSignature = Signature(user, catalog); Rebuilds++;
-        builtA = user.EquippedA; builtB = user.EquippedB; builtSynergy = user.Synergy; builtCount = user.Powers.Count; builtStrength = StrengthEquipped(user); builtKey = catalog != null ? catalog.SynergyKey : KeyCode.None; built = true;
+        builtA = user.EquippedA; builtB = user.EquippedB; builtSecondary = user.EquippedSecondary; builtSynergy = user.Synergy; builtCount = user.Powers.Count; builtStrength = StrengthEquipped(user); builtKey = catalog != null ? catalog.SynergyKey : KeyCode.None; built = true;
     }
     VisualElement Slot(HudSlot slot)
     {
@@ -245,6 +255,11 @@ public sealed partial class GameHud : MonoBehaviour
         slot.SelectedTag.style.color = C(CityColor.UiNavy); slot.SelectedTag.style.backgroundColor = slot.Color; slot.SelectedTag.style.display = DisplayStyle.None; tile.Add(slot.SelectedTag);
         var name = Text(slot.Name.ToUpperInvariant(), 11, C(CityColor.UiMuted)); name.name = "slot-name"; name.style.marginTop = 5; name.style.maxWidth = 118;
         name.style.overflow = Overflow.Hidden; name.style.textOverflow = TextOverflow.Ellipsis; name.style.unityTextAlign = TextAnchor.MiddleCenter; slot.NameLabel = name; container.Add(name);
+        if(slot.Synergy!=null&&slot.Synergy.IsSignature)
+        {
+            slot.StatusLabel=Text("READY",10,C(CityColor.UiInk));slot.StatusLabel.style.whiteSpace=WhiteSpace.Normal;
+            slot.StatusLabel.style.maxWidth=118;slot.StatusLabel.style.unityTextAlign=TextAnchor.MiddleCenter;container.Add(slot.StatusLabel);
+        }
         Slots.Add(slot); return container;
     }
     void SetPips(HudSlot slot, int count)
@@ -274,8 +289,8 @@ public sealed partial class GameHud : MonoBehaviour
                     for (int i = 0; i < slot.Pips.Count; i++) slot.Pips[i].style.backgroundColor = i < lit ? slot.Color : Alpha(C(CityColor.UiMuted), .25f);
                 }
                 if (p.Cooldown > 0f) fraction = p.Cooldown / Mathf.Max(.001f, s.Cooldown);
-                else if (p.Charges <= 0) fraction = 1f - p.ChargeTimer / Mathf.Max(.001f, p.Definition.ChargeRecharge);
-                dim = p.Charges <= 0 || user.Energy < p.Definition.ResourceCost;
+                else if (p.Charges <= 0) fraction = 1f - p.ChargeTimer / Mathf.Max(.001f, user.ChargeRecharge(p));
+                dim = p.Charges <= 0 || user.Energy < user.EnergyCost(p);
             }
             bool selected = !slot.Flight && user.Selected == p;
             slot.SelectedTag.style.display = selected && slot.KeyText != HudBindings.StrengthKey ? DisplayStyle.Flex : DisplayStyle.None;
@@ -284,8 +299,11 @@ public sealed partial class GameHud : MonoBehaviour
         else if (slot.Synergy != null)
         {
             var runner = user.SynergyRunner;
-            fraction = runner.Cooldown / Mathf.Max(.001f, slot.Synergy.Cooldown);
+            fraction = runner.Cooldown / Mathf.Max(.001f, slot.Synergy.Cooldown*user.Difficulty.Cooldown);
             bool busy = runner.Busy; slot.Busy = busy;
+            dim=user.Energy<runner.EnergyCost;
+            slot.Tile.tooltip=runner.ReadyState+" — "+runner.Feedback;
+            if(slot.StatusLabel!=null)slot.StatusLabel.text=runner.StatusText;
             float pulse = busy ? .55f + .45f * Mathf.Abs(Mathf.Sin(Time.unscaledTime * 9f)) : .55f;
             Border(slot.Tile, Alpha(busy ? C(CityColor.UiInk) : slot.Color, pulse), 2);
         }
@@ -314,6 +332,9 @@ public sealed partial class GameHud : MonoBehaviour
     {
         long started = System.Diagnostics.Stopwatch.GetTimestamp();
         Refresh();
+        TickEnemyFeedback();
+        TickBossBar();
+        TickHealFeedback();
         LastUpdateMs = (System.Diagnostics.Stopwatch.GetTimestamp() - started) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
     }
     void Refresh()
@@ -322,7 +343,7 @@ public sealed partial class GameHud : MonoBehaviour
         if (w == null || w.Tuning == null || w.Powers == null || (w.Mode != null && w.Mode.Ended)) { Show(Root, false); HideGuidance(); if (w != null && w.Mode != null && w.Mode.Ended) DismissBriefing("session ended"); return; }
         Show(Root, true);
         var definition = w.Mode != null ? w.Mode.Definition : null;
-        var hud = definition != null ? definition.Hud : ModeHud.All;
+        var hud = w.IsPractice ? (ModeHud.Health | ModeHud.Powers) : definition != null ? definition.Hud : ModeHud.All;
         var progress = w.Progression; var user = w.Powers; float now = Time.unscaledTime;
         var side = progress.Data.Side;
         if (shownSide != side)
@@ -332,10 +353,25 @@ public sealed partial class GameHud : MonoBehaviour
             XpFill.style.backgroundColor = accent; pointsLabel.style.color = accent; directorCaption.style.color = accent; objectiveHeader.style.color = accent;
         }
 
-        // Level + XP (Progression)
+        // Level + XP (Progression). During an Endless run this row shows the TEMPORARY run level, never the saved one:
+        // every run starts at 1 regardless of the menu level. The persistent numbers come back the moment Run is null.
         Show(LevelGroup, (hud & ModeHud.Progression) != 0);
-        if (progress.Data.Level != shownLevel || progress.Data.Xp != shownXp || progress.Data.Points != shownPoints)
+        var run = w.Run;
+        if (run != null)
         {
+            if (levelCaption.text != "RUN") levelCaption.text = "RUN";
+            if (run.Level != shownLevel || run.Xp != shownXp || run.PendingPicks != shownPoints)
+            {
+                shownLevel = run.Level; shownXp = run.Xp; shownPoints = run.PendingPicks;
+                LevelValue.text = shownLevel.ToString(); xpLabel.text = $"{shownXp} / {run.RequiredXp} XP";
+                XpFill.style.width = Length.Percent(100f * Mathf.Clamp01(shownXp / (float)run.RequiredXp));
+                pointsLabel.text = shownPoints > 0 ? $"{shownPoints} UPGRADE{(shownPoints == 1 ? "" : "S")} READY" : "";
+                Show(pointsLabel, shownPoints > 0);
+            }
+        }
+        else if (progress.Data.Level != shownLevel || progress.Data.Xp != shownXp || progress.Data.Points != shownPoints || levelCaption.text != "LV")
+        {
+            levelCaption.text = "LV";
             shownLevel = progress.Data.Level; shownXp = progress.Data.Xp; shownPoints = progress.Data.Points;
             LevelValue.text = shownLevel.ToString(); xpLabel.text = $"{shownXp} / {progress.RequiredXp} XP";
             XpFill.style.width = Length.Percent(100f * Mathf.Clamp01(shownXp / (float)progress.RequiredXp));
@@ -384,6 +420,7 @@ public sealed partial class GameHud : MonoBehaviour
         // Power bar (Powers)
         bool powers = (hud & ModeHud.Powers) != 0;
         Show(PowerBar, powers);
+        string expansionStatus=user.ExpansionStatus; if(ExpansionLine.text!=expansionStatus)ExpansionLine.text=expansionStatus; Show(ExpansionLine,powers&&!string.IsNullOrEmpty(expansionStatus));
         if (LoadoutChanged(user)) RebuildPowers(user);
         if (powers) foreach (var slot in Slots) UpdateSlot(slot, user);
 
@@ -461,7 +498,7 @@ public sealed partial class GameHud : MonoBehaviour
         Show(directorCaption, shown.Length > 0);
     }
 
-    void OnDestroy() { Bind(null); BindHero(null); if (Panel != null) Destroy(Panel); if (OverlayPanel != null) Destroy(OverlayPanel); if (overlayHost != null) Destroy(overlayHost); }
+    void OnDestroy() { CityNpc.DamageApplied -= OnNpcDamageApplied; UnbindHealEvents(); UnbindRun(); StopFeedbackTweens(); Bind(null); BindHero(null); if (Panel != null) Destroy(Panel); if (OverlayPanel != null) Destroy(OverlayPanel); if (overlayHost != null) Destroy(overlayHost); }
 }
 
 /// One power-bar slot and the values it is currently drawing (verification reads these).
@@ -469,7 +506,7 @@ public sealed class HudSlot
 {
     public string Id, Name, KeyText; public PowerRuntime Power; public PowerSynergyDefinition Synergy;
     public MenuGlyph Glyph; public Color Color; public bool Flight;
-    public VisualElement Container, Tile, PipRow, FuelFill; public MenuIcon Icon; public HudRadial Radial; public Label Key, SelectedTag, NameLabel;
+    public VisualElement Container, Tile, PipRow, FuelFill; public MenuIcon Icon; public HudRadial Radial; public Label Key, SelectedTag, NameLabel, StatusLabel;
     public readonly List<VisualElement> Pips = new List<VisualElement>();
     public int LitPips = -1; public float CooldownFraction, FuelFraction; public bool Selected, Dim, Busy;
 }

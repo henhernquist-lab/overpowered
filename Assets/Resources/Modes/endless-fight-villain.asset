@@ -17,10 +17,19 @@ MonoBehaviour:
   Description: The police come for you in endless waves that grow larger and tougher. One defeat ends the run. Survive as many waves as you can and beat your best score.
   MenuOrder: 4
   Playable: 1
+  ShowOnHome: 0
+  MenuTagline:
   Side: 1
   Rules: {fileID: 0}
   Encounters: []
+  Selection: {fileID: 0}
   Hud: 7
+  MenuHidden: 1
+  MenuTag: 
+  MenuTagline: 
+  CardGlyph: 0
+  UseCardAccent: 0
+  CardAccent: 15
   SuccessGoal: 0
   FailureLimit: 0
   DefeatLimit: 1
@@ -43,6 +52,8 @@ MonoBehaviour:
   ShowResults: 1
   Results: 1
   Director: {fileID: 11400000, guid: 2e6e905315e140a9b3adad6bd9aa9826, type: 2}
+  RunProgression: 1
+  Lighting: {fileID: 11400000, guid: 0a62be264a81b49ae87eb94a4fb17b3b, type: 2}
   BriefingGoal: Survive endless waves of police.
   BriefingWin: Beat your best wave and score.
   BriefingLose: One knockout ends the run.

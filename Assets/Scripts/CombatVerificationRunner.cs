@@ -60,6 +60,16 @@ public sealed class CombatVerificationRunner : MonoBehaviour
     IEnumerator Frames(int n){for(int i=0;i<n;i++)yield return null;}
     void Move(Vector3 position){var cc=W.Hero.GetComponent<CharacterController>();cc.enabled=false;W.Hero.transform.position=position;cc.enabled=true;W.Hero.ResetMotion();Physics.SyncTransforms();}
     void Face(Vector3 direction){direction.y=0;if(direction.sqrMagnitude>1e-4f)W.Hero.transform.rotation=Quaternion.LookRotation(direction.normalized);}
+    bool BackflipFromGameplay()
+    {
+        // The harness holds MenuOpen to suppress input, but a real player cannot backflip with the menu open.
+        Check(!W.Hero.TryBackflip()&&W.Hero.LastBackflipResult=="Blocked: traversal input",
+            "CONTROL menu-open backflip is refused before the gameplay attempt.");
+        W.MenuOpen=false;
+        bool accepted=W.Hero.TryBackflip();
+        W.MenuOpen=true;
+        return accepted;
+    }
     /// TEST HARNESS: restores the player's health through reflection (WorldSession has no heal API); logged wherever used.
     void Heal(){healthProperty.SetValue(W,W.Tuning.Movement.Health);}
     static float Flat(Vector3 a,Vector3 b){a.y=b.y=0;return Vector3.Distance(a,b);}
@@ -230,7 +240,7 @@ public sealed class CombatVerificationRunner : MonoBehaviour
         yield return Clear();Heal();Move(heroSpot);Face(lane);yield return Ground();yield return BackflipReady();
         float spawnAt=a.Kind==AttackKind.Ranged?a.PreferredDistance:5f;
         var npc=Spawn(a,heroSpot+lane*spawnAt);var pose=npc.GetComponent<HumanoidPresentation>();
-        npc.Freeze(1.1f); // AudioDirector registers new NPCs once per ActorRefreshInterval (1 s); hold so the cue check is fair
+        npc.Freeze(1.1f,ice:false); // AudioDirector registers new NPCs once per ActorRefreshInterval (1 s); hold so the cue check is fair
         float hp=W.Health;
         float timeout=Time.time+8;
         while(npc.Phase!=AttackPhase.Windup)
@@ -246,7 +256,7 @@ public sealed class CombatVerificationRunner : MonoBehaviour
         Check(telegraph!=null&&telegraph.Visible&&telegraph.Renderer.enabled&&telegraph.Renderer.gameObject.activeInHierarchy&&telegraph.Renderer.sharedMaterial==CityMaterials.Get(CityColor.Fire)&&telegraph.Renderer.GetComponent<Collider>()==null,
             $"{label}: telegraph renderer active at windup start, shared palette material '{telegraph?.Renderer.sharedMaterial.name}', no collider.");
         if(AudioDirector.Instance!=null)AudioDirector.Instance.StopAll();
-        if(trial==Trial.Backflip){Face(npc.transform.position-W.Hero.transform.position);Check(W.Hero.TryBackflip(),$"{label}: hero facing the enemy backflips at windup start ('{W.Hero.LastBackflipResult}').");}
+        if(trial==Trial.Backflip){Face(npc.transform.position-W.Hero.transform.position);Check(BackflipFromGameplay(),$"{label}: hero facing the enemy backflips at windup start ('{W.Hero.LastBackflipResult}').");}
         Vector3 perp=Vector3.Cross(Vector3.up,FlatDir(npc.CommittedDirection)).normalized;
         var cc=W.Hero.GetComponent<CharacterController>();
         bool captured=false,clipChecked=false;int releases=npc.Releases;float killAt=npc.WindupStartTime+a.WindupSeconds*.5f,wouldRelease=npc.WindupStartTime+a.WindupSeconds;
@@ -302,7 +312,7 @@ public sealed class CombatVerificationRunner : MonoBehaviour
         if(trial==Trial.Late)
         {
             Face(npc.transform.position-W.Hero.transform.position);float after=W.Health;
-            Check(W.Hero.TryBackflip(),$"{label} CONTROL: backflip only AFTER release (the {lost:F2} hit already landed at release).");
+            Check(BackflipFromGameplay(),$"{label} CONTROL: backflip only AFTER release (the {lost:F2} hit already landed at release).");
             yield return new WaitForSeconds(HeroAbilityTuning.BackflipSeconds);
             Check(W.Health<=after&&hp-W.Health>=npc.ContactDamage-.001f,$"{label} CONTROL: late backflip cannot undo it: health {hp:F0} -> {W.Health:F0} (the timing window is real).");
         }
@@ -322,7 +332,7 @@ public sealed class CombatVerificationRunner : MonoBehaviour
         var set=new[]{rusher,gunner,brute};var npcs=new List<CityNpc>();
         for(int i=0;i<3;i++)
         {
-            var npc=Spawn(set[i],heroSpot+lane*7+right*((i-1)*2.6f));npc.Freeze(60);npcs.Add(npc);
+            var npc=Spawn(set[i],heroSpot+lane*7+right*((i-1)*2.6f));npc.Freeze(60,ice:false);npcs.Add(npc);
         }
         yield return null;
         foreach(var npc in npcs){npc.transform.rotation=Quaternion.LookRotation(-lane);}
@@ -433,7 +443,7 @@ public sealed class CombatVerificationRunner : MonoBehaviour
         float end=Time.time+3f;
         while(Time.time<end){yield return null;active+=recorder.LastValue;activeFrames++;for(int i=0;i<W.Npcs.Count;i++)if(W.Npcs[i]!=null&&W.Npcs[i].Phase==AttackPhase.Windup){windupFrames++;break;}}
         for(int i=0;i<crowd.Count;i++)if(crowd[i]!=null)releases1+=crowd[i].Releases;
-        for(int i=0;i<crowd.Count;i++)if(crowd[i]!=null&&!crowd[i].Dead)crowd[i].Freeze(30);
+        for(int i=0;i<crowd.Count;i++)if(crowd[i]!=null&&!crowd[i].Dead)crowd[i].Freeze(30,ice:false);
         yield return Frames(10);
         end=Time.time+3f;
         while(Time.time<end){yield return null;frozen+=recorder.LastValue;frozenFrames++;}
@@ -457,9 +467,9 @@ public sealed class CombatVerificationRunner : MonoBehaviour
         // Real hostile Villain-mode cop (Gunner): telegraphed shot, and the audio cue follows the release.
         var audio=AudioDirector.Instance;var cop=W.Npcs.Where(n=>n!=null&&!n.Dead&&n.Role==NpcRole.Cop&&n.Encounter==null).OrderBy(n=>Flat(n.transform.position,W.Hero.transform.position)).First();
         cop.Agent.Warp(W.City.Spawn);Move(cop.transform.position+Vector3.forward*6f);Face(cop.transform.position-W.Hero.transform.position);
-        foreach(var n in W.Npcs)if(n!=null&&n!=cop&&n.Role!=NpcRole.Civilian)n.Freeze(20);
+        foreach(var n in W.Npcs)if(n!=null&&n!=cop&&n.Role!=NpcRole.Civilian)n.Freeze(20,ice:false);
         // The teleports above must not inherit a windup the cop locked on the player's OLD position: freeze cancels it.
-        cop.Freeze(.3f);Heal();float hp=W.Health,movedAt=Time.time;
+        cop.Freeze(.3f,ice:false);Heal();float hp=W.Health,movedAt=Time.time;
         yield return Until(()=>cop.Phase==AttackPhase.Windup&&cop.WindupStartTime>movedAt,6,"villain cop windup");
         int releases=cop.Releases;
         Check(W.Health==hp&&cop.Telegraph.Visible,$"Villain mode: hostile Cop ({cop.Archetype.name}) commits a telegraphed windup; no damage yet.");
@@ -519,7 +529,7 @@ public sealed class CombatVerificationRunner : MonoBehaviour
         Check(s.Alive.All(n=>n.Archetype==rusher&&n.Role==NpcRole.Criminal),"Wave 1 is all Rushers (Criminal role).");
         for(int w=1;w<5;w++){yield return ClearWave();Heal();yield return StartNextWave();}
         Composition("ENDLESS WAVE 5",5);
-        Check(s.Alive.All(n=>n.Role==NpcRole.Criminal&&n.Hostile)&&s.Alive.Select(n=>n.Archetype).Distinct().Count()==3,"Wave 5 mixes all three archetypes, all hostile Criminals (role decides hostility/colour).");
+        Check(s.Alive.All(n=>n.Role==NpcRole.Criminal&&n.Hostile)&&s.Alive.Select(n=>n.Archetype).Distinct().Count()==waves.Composition.Count(c=>c.Archetype!=null&&c.Weight>0&&c.FromWave<=s.Wave),"Wave 5 mixes every eligible archetype, all hostile Criminals (role decides hostility/colour).");
         // Wave-5 FPS at the REAL gameplay camera with the crowd fighting the grounded hero (health restored each frame).
         Move(s.Arena);Face(lane);yield return Ground();
         var t=new Timing();yield return MeasureFps("Endless wave 5",t);
@@ -536,7 +546,7 @@ public sealed class CombatVerificationRunner : MonoBehaviour
         s=State;Move(s.Arena+new Vector3(0,3.2f,-8));
         yield return StartNextWave();for(int w=1;w<3;w++){yield return ClearWave();Heal();yield return StartNextWave();}
         Composition("VILLAIN ENDLESS WAVE 3",3);
-        Check(s.Alive.All(n=>n.Role==NpcRole.Cop&&n.Hostile)&&s.Alive.Select(n=>n.Archetype).Distinct().Count()==3,"Villain Endless wave 3: hostile Cops in all three archetypes.");
+        Check(s.Alive.All(n=>n.Role==NpcRole.Cop&&n.Hostile)&&s.Alive.Select(n=>n.Archetype).Distinct().Count()==waves.Composition.Count(c=>c.Archetype!=null&&c.Weight>0&&c.FromWave<=s.Wave),"Villain Endless wave 3: hostile Cops in every eligible archetype.");
         W.Mode.ReturnHome();yield return Scene(GameFlow.HomeScene);
     }
     sealed class Timing{public double Fps,Mean,P95,Skinning,BatchMode,PlayerLoop;public int Frames,Windups,MaxWindups;}
@@ -548,9 +558,10 @@ public sealed class CombatVerificationRunner : MonoBehaviour
         if(target==null){target=new RenderTexture(1280,720,24){name="Combat 1280x720"};target.Create();}
         cam.targetTexture=target;cam.enabled=false;
         var crowd=State.Alive.ToList();var starts=crowd.ToDictionary(n=>n,n=>n.Windups);
-        var warm=System.Diagnostics.Stopwatch.StartNew();while(warm.Elapsed.TotalSeconds<2){Heal();cam.Render();yield return null;}
+        Log("CONFIG bounded render sample: 120 warm, 240 measured, 180 profiled frames; same gameplay camera and scene.");
+        for(int warmFrame=0;warmFrame<120;warmFrame++){Heal();cam.Render();yield return null;}
         var times=new List<double>();var watch=System.Diagnostics.Stopwatch.StartNew();double prior=0;
-        while(watch.Elapsed.TotalSeconds<4){Heal();cam.Render();timing.MaxWindups=Mathf.Max(timing.MaxWindups,Windups());yield return null;double now=watch.Elapsed.TotalSeconds;times.Add((now-prior)*1000);prior=now;}
+        for(int measuredFrame=0;measuredFrame<240;measuredFrame++){Heal();cam.Render();timing.MaxWindups=Mathf.Max(timing.MaxWindups,Windups());yield return null;double now=watch.Elapsed.TotalSeconds;times.Add((now-prior)*1000);prior=now;}
         watch.Stop();
         timing.Frames=times.Count;timing.Fps=times.Count/watch.Elapsed.TotalSeconds;timing.Mean=times.Average();var sorted=times.OrderBy(x=>x).ToList();timing.P95=sorted[Mathf.Min(sorted.Count-1,(int)(sorted.Count*.95f))];
         string[] wanted={"PostLateUpdate.UpdateAllSkinnedMeshes","PostLateUpdate.BatchModeUpdate","PlayerLoop"};
@@ -559,7 +570,7 @@ public sealed class CombatVerificationRunner : MonoBehaviour
         foreach(var name in wanted)foreach(var h in all)if(ProfilerRecorderHandle.GetDescription(h).Name==name){recorders.Add(new Recorded{Name=name,Recorder=new ProfilerRecorder(h,1,ProfilerRecorderOptions.Default)});break;}
         foreach(var r in recorders)if(!r.Recorder.IsRunning)r.Recorder.Start();
         int frames=0;var profiled=System.Diagnostics.Stopwatch.StartNew();
-        while(profiled.Elapsed.TotalSeconds<3){Heal();cam.Render();timing.MaxWindups=Mathf.Max(timing.MaxWindups,Windups());yield return null;foreach(var r in recorders)if(r.Recorder.Valid)r.Sum+=r.Recorder.LastValue;frames++;}
+        for(int profileFrame=0;profileFrame<180;profileFrame++){Heal();cam.Render();timing.MaxWindups=Mathf.Max(timing.MaxWindups,Windups());yield return null;foreach(var r in recorders)if(r.Recorder.Valid)r.Sum+=r.Recorder.LastValue;frames++;}
         foreach(var r in recorders)r.Recorder.Dispose();
         double Ms(string name){var r=recorders.Find(x=>x.Name==name);return r!=null&&frames>0?r.Sum/frames/1e6:double.NaN;}
         timing.Skinning=Ms(wanted[0]);timing.BatchMode=Ms(wanted[1]);timing.PlayerLoop=Ms(wanted[2]);

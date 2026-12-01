@@ -50,7 +50,7 @@ public sealed class SidekickVerificationRunner : MonoBehaviour
     Color32 AssertSuit(SkinnedMeshRenderer skin,HeroDefinition hero,CityColor a,CityColor b,string where)
     {
         var mat=skin.sharedMaterial;var suit=hero.Suit;
-        var shader=suit.AuthoredShader?suit.Source.shader:Shader.Find("Standard");
+        var shader=suit.AuthoredShader?suit.Source.shader:Shader.Find(Palette.ToonHeroes?"Toon/Toon":"Standard");
         Check(mat!=null&&mat!=suit.Source&&mat.shader==shader&&mat.name==$"Suit/{suit.name}/{a}+{b}"&&!F.SuitColors.Any(c=>mat==CityMaterials.Get(c)),$"{where}: {hero.DisplayName} renderer uses the cached suit material '{mat?.name}' ({mat?.shader.name}; not the vendor material, not a flat palette material).");
         var map=SidekickSuit.MapOf(mat) as Texture2D;
         Check(map!=null&&map!=suit.Source.GetTexture(SidekickSuit.ColorMapProperty)&&map.filterMode==FilterMode.Point,$"{where}: _ColorMap is the generated point-filtered suit map, not the authored texture.");
@@ -90,7 +90,9 @@ public sealed class SidekickVerificationRunner : MonoBehaviour
     {
         int cols=cells.GetLength(0),rows=cells.GetLength(1),w=cells[0,0].width,h=cells[0,0].height;var sheet=new Texture2D(w*cols,h*rows,TextureFormat.RGB24,false);
         for(int x=0;x<cols;x++)for(int y=0;y<rows;y++)sheet.SetPixels(x*w,(rows-1-y)*h,w,h,cells[x,y].GetPixels());
-        sheet.Apply();File.WriteAllBytes($"{Dir}/{file}",sheet.EncodeToPNG());Destroy(sheet);
+        sheet.Apply();
+        if(Palette.ToonHeroes) Check(sheet.GetPixels32().Count(c=>c.r>245&&c.b>245&&c.g<10)<sheet.width*sheet.height/1000,"Rendered toon heroes contain no magenta error surface (Built-in variant actually renders).");
+        File.WriteAllBytes($"{Dir}/{file}",sheet.EncodeToPNG());Destroy(sheet);
     }
     int LiveSuitMaterials=>Resources.FindObjectsOfTypeAll<Material>().Count(m=>m!=null&&m.name.StartsWith("Suit/"));
 
@@ -117,6 +119,8 @@ public sealed class SidekickVerificationRunner : MonoBehaviour
                     var cam=screen.PreviewModel.transform.parent.GetComponentInChildren<Camera>(true);
                     Log($"PREVIEW fit {hero.DisplayName}: posed skinned height={hi-lo:F3}m (target 1.8 x VisualScale.y {hero.VisualScale.y}), model scale={screen.PreviewModel.transform.localScale:F3}, renderer bounds={skinned[0].bounds.size:F2}, camera distance={Vector3.Distance(cam.transform.position,skinned[0].bounds.center):F2} fov={cam.fieldOfView}");
                 }
+                // Cosmetic geometry changes render after Unity refreshes skinning buffers on the next frame.
+                yield return null;yield return null;
                 cells[i,j]=Read(screen.Preview);
             }
             Check(skin[0].Equals(skin[1])&&skin[0].Equals(SidekickSuit.Pixel(hero.Suit.BaseColorMap,new Vector2Int(0,5))),$"CONTROL: {hero.DisplayName} skin swatch identical for both colour pairs and equal to the authored map: {skin[0]}.");
@@ -140,6 +144,7 @@ public sealed class SidekickVerificationRunner : MonoBehaviour
             var p=W.Hero.GetComponent<HumanoidPresentation>();var skins=p.VisualRoot.GetComponentsInChildren<SkinnedMeshRenderer>();
             Check(skins.Length==1&&IsBody(skins[0],hero)&&p.Animator.avatar==hero.CharacterPrefab.GetComponent<Animator>().avatar&&p.Animator.gameObject.name==hero.DisplayName,$"Session spawns {hero.DisplayName} as {hero.CharacterPrefab.name} (same mesh + Humanoid avatar), shared controller {p.Animator.runtimeAnimatorController.name}, root motion {p.Animator.applyRootMotion}.");
             Check(!p.Animator.applyRootMotion&&p.Animator.transform!=W.Hero.transform&&p.VisualRoot.GetComponentsInChildren<MeshRenderer>().Length==0,"CONTROL: no root motion, Animator not on the physics root, no capsule MeshRenderer.");
+            Check(p.Rigging!=null&&p.Rigging.Builder.graph.IsValid(),"Animation Rigging builds on this Sidekick humanoid avatar.");
             AssertSuit(skins[0],hero,a,b,"Session");
             var suitMaterial=skins[0].sharedMaterial;var suitMap=SidekickSuit.MapOf(suitMaterial);
             Check(suitMaterial==CityMaterials.Suit(hero.Suit,a,b)&&CityMaterials.Current.SuitCount==1&&CityMaterials.SuitsCreated==created+1,$"ONE suit material for (hero, primary, secondary) cached by the city's CityMaterials (count {CityMaterials.Current.SuitCount}, created this session {CityMaterials.SuitsCreated-created}).");

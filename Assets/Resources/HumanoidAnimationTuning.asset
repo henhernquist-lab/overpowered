@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: b4de0c250a28d4acfbadcf0385ae8ac2, type: 3}
   m_Name: HumanoidAnimationTuning
   m_EditorClassIdentifier: Assembly-CSharp::HumanoidAnimationTuning
-  Model: {fileID: 919132149155446097, guid: ed152317b748045198b07297110945ad, type: 3}
+  Model: {fileID: 1233560108492731643, guid: 6ee7ef03e504f4e63ac4f1abbd2ab422, type: 3}
   Controller: {fileID: 9100000, guid: e4311d7ff3ea44b2fadda00e08c18ef3, type: 2}
   SidekickNpcs: 0
   NpcLooks:
@@ -20,6 +20,14 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 6a95daf0bea14417cbd789a5a7513de5, type: 2}
   - {fileID: 11400000, guid: 9b9b29062b35e40e7955d36e3cebc50a, type: 2}
   - {fileID: 11400000, guid: 655664477e3c04bab9c74af6eb92ea06, type: 2}
+  LookWeight: 0.22
+  HoldWeight: 0.75
+  LookLimit: 55
+  LookDistance: 12
+  NpcLookDistance: 14
+  RigResponse: 10
+  HoldReach: 0.7
+  HoldHandSpread: 0.12
   Idle: {fileID: -203655887218126122, guid: ed152317b748045198b07297110945ad, type: 3}
   Walk: {fileID: -203655887218126122, guid: 849dedbeb722747a984ad026cedacc54, type: 3}
   Jog: {fileID: -203655887218126122, guid: 3e5d482bc8c7f4b5094d1fcb2f956198, type: 3}
@@ -35,6 +43,23 @@ MonoBehaviour:
   Shoot: {fileID: -203655887218126122, guid: 5ba18b6d686e64222acff98afaf6f136, type: 3}
   Backflip: {fileID: -203655887218126122, guid: 8b58aaf65e0644e9fa34f0604c0ac00a, type: 3}
   HurricaneKick: {fileID: -203655887218126122, guid: cb3c34e7eb2ab4bdbbe1ac14c9cf6095, type: 3}
+  HeadHit: {fileID: -203655887218126122, guid: 74ea864c4fbe74e4db40dde1c5529d23, type: 3}
+  Taunt: {fileID: -203655887218126122, guid: 122f68c41e00f42f79d1e937aa701391, type: 3}
+  MarteloKick: {fileID: -203655887218126122, guid: 63a6c67e778f342a5b17e13a085a97d5, type: 3}
+  Falling: {fileID: -203655887218126122, guid: 4a729d0973b704c1fabe4840c133860e, type: 3}
+  Terrified: {fileID: 0}
+  ShovedSpin: {fileID: -203655887218126122, guid: 2365e46f5a71c43ff8f6e92d63777949, type: 3}
+  JumpingDown: {fileID: -203655887218126122, guid: ea4c418e8711d4f2089b4effd9130113, type: 3}
+  Climbing: {fileID: -203655887218126122, guid: cb08382a4a30548a19c0d9fb2966e11d, type: 3}
+  RunningForwardFlip: {fileID: -203655887218126122, guid: 0e1d87cb0f5ae4f2e9e96952739fdd4f, type: 3}
+  FallingDownSpeed: 1.2
+  ClimbReferenceSpeed: 2.5
+  ClimbIdleThreshold: 0.15
+  DoubleJumpFlipPlayback: 2.2
+  ShovedSpinPlayback: 4
+  JumpDownPlayback: 2
+  TauntIdleDelay: 12
+  TerrifiedReactionSeconds: 1.1
   WalkThreshold: 1.8
   JogThreshold: 5
   RunThreshold: 9
@@ -57,6 +82,9 @@ MonoBehaviour:
   KickStartSeconds: 0.333
   KickImpactSeconds: 0.933
   KickPlayback: 2
+  MarteloStartSeconds: 0.05
+  MarteloImpactSeconds: 0.5
+  MarteloPlayback: 1.5
   EnemyPunchStartSeconds: 0.1
   ShootImpactSeconds: 1.8
   SlamStartSeconds: 0.333

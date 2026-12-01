@@ -1,16 +1,20 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-public sealed class WorldSession : MonoBehaviour
+public sealed partial class WorldSession : MonoBehaviour
 {
     public static WorldSession Instance { get; private set; }
     public static string VerificationSavePath;
     public GameTuning Tuning { get; private set; }
+    public CombatRolls Rolls { get; private set; } = CombatRolls.Create();
     public CityDistrict City { get; private set; }
     public SuperHeroController Hero { get; private set; }
     public PlayerProgression Progression { get; private set; }
     public PowerUser Powers { get; private set; }
     public GameModeSession Mode { get; private set; }
+    /// Temporary Endless-only progression. Null in every mode that does not opt in (Free Play, Hero/Villain, Battle Lab),
+    /// so all run-facing reads elsewhere are a null check away from today's behaviour.
+    public RunProgress Run { get; internal set; }
     public readonly List<CityNpc> Npcs = new List<CityNpc>();
     public readonly List<CrimeEvent> Crimes = new List<CrimeEvent>();
     /// Attack-token budget shared by every hostile NPC of this city (tuning: Resources/Enemies/EnemyRoster.asset).
@@ -24,12 +28,19 @@ public sealed class WorldSession : MonoBehaviour
     public HeatResponse Response { get; private set; }
     /// Session civilian outcomes (rescued / harmed by whom / lost / escorted); transient, never saved.
     public CivilianLedger Civilians { get; private set; }
+    /// Rooftop parkour time trial manager (definitions: Resources/ParkourCatalog).
+    public ParkourCourseManager Parkour { get; private set; }
     public int Stars => Mathf.Clamp(Mathf.CeilToInt(Heat),0,Tuning.Heat.MaximumStars);
+    public SessionDifficulty Difficulty { get; private set; } = new SessionDifficulty(null);
+    public float PoliceResponseInterval => Difficulty.Interval(Tuning.Heat.ResponseInterval*(Response!=null?Response.ArrivalMultiplier:1f));
+    public float CrimeSpawnInterval => Difficulty.Interval(Tuning.Crimes.SpawnInterval);
     public float Health { get; private set; }
     public bool PlayerDead => Health<=0;
     /// GameTuning.Movement.Health x the session hero's MaxHealth archetype multiplier.
-    public float MaxHealth => Tuning.Movement.Health * (Powers != null ? Powers.HeroStats.MaxHealth : 1f);
+    public float MaxHealth => Tuning.Movement.Health * (Powers != null ? Powers.HeroStats.MaxHealth : 1f) * Difficulty.PlayerHealth * (Run != null ? Run.Mods.MaxHealth : 1f);
     public event System.Action<bool> PlayerDamaged;
+    /// Raised with the health ACTUALLY restored by HealPlayer (never a predicted amount); the HUD shows this number.
+    public event System.Action<float> PlayerHealed;
     public event System.Action PlayerRespawned;
     /// Raised after a mode encounter has been placed and initialised (HUD alerts listen; spawning is unchanged).
     public event System.Action<CrimeEncounter> EncounterSpawned;
@@ -47,6 +58,7 @@ public sealed class WorldSession : MonoBehaviour
         System.Array.Sort(definitions,(a,b)=>string.CompareOrdinal(a.Id,b.Id));
         Progression=hero.gameObject.AddComponent<PlayerProgression>();
         Progression.Initialize(tuning.Progression,definitions,VerificationSavePath);
+        Difficulty=new SessionDifficulty(Progression.SelectedDifficulty);
         Powers=hero.gameObject.AddComponent<PowerUser>(); Powers.Initialize(hero,Progression,definitions,tuning.Movement);
         hero.Initialize(Powers,tuning.Movement);
         Health=MaxHealth;
@@ -54,6 +66,7 @@ public sealed class WorldSession : MonoBehaviour
         Pursuit=gameObject.AddComponent<PursuitTracker>(); Pursuit.Initialize(this);
         Response=gameObject.AddComponent<HeatResponse>(); Response.Initialize(this);
         Civilians=gameObject.AddComponent<CivilianLedger>();
+        Parkour=gameObject.AddComponent<ParkourCourseManager>(); Parkour.Initialize(this);
         if(GameFlow.Instance!=null&&GameFlow.Instance.ActiveMode!=null)
         { Mode=gameObject.AddComponent<GameModeSession>(); Mode.Initialize(this,GameFlow.Instance.ActiveMode); Message=Mode.Definition.Description; }
         int civilians=Mode==null?tuning.City.Civilians:Mode.Definition.Civilians;
@@ -67,10 +80,12 @@ public sealed class WorldSession : MonoBehaviour
     void Update()
     {
         if (Tuning==null) return;
+        if (IsPractice) { TickPractice(); return; }
         if(Mode!=null)
         {
             if(Mode.Ended) return;
-            if(Input.GetKeyDown(KeyCode.Escape)) Mode.SetPaused(!Mode.Paused);
+            // A run's level-up card choice owns the pause: Esc must never resume the fight behind an open modal.
+            if(Input.GetKeyDown(KeyCode.Escape)&&(Run==null||!Run.UpgradeOpen)) Mode.SetPaused(!Mode.Paused);
             if(Mode.Paused) return;
         }
         if (Input.GetKeyDown(KeyCode.Tab)) { MenuOpen=!MenuOpen; Cursor.lockState=MenuOpen?CursorLockMode.None:CursorLockMode.Locked; Cursor.visible=MenuOpen; }
@@ -89,10 +104,9 @@ public sealed class WorldSession : MonoBehaviour
         }
         TickHeat(Time.deltaTime);
         responseTimer+=Time.deltaTime; crimeTimer+=Time.deltaTime;
-        float arrival=Response!=null?Response.ArrivalMultiplier:1f;
-        if (responseTimer>=(arrival==1f?Tuning.Heat.ResponseInterval:Tuning.Heat.ResponseInterval*arrival)) { responseTimer=0; ReconcilePolice(); }
+        if (responseTimer>=PoliceResponseInterval) { responseTimer=0; ReconcilePolice(); }
         Crimes.RemoveAll(c=>c==null || c.Resolved);
-        if (Mode==null && crimeTimer>=Tuning.Crimes.SpawnInterval && Crimes.Count<Tuning.Crimes.MaximumActive)
+        if (Mode==null && crimeTimer>=CrimeSpawnInterval && Crimes.Count<Tuning.Crimes.MaximumActive)
         { crimeTimer=0; SpawnCrime((CrimeKind)Random.Range(0,3),City.Sidewalks[Random.Range(0,City.Sidewalks.Count)]); }
     }
     /// District civilian density (only with an active DistrictProfileSet): each district keeps the sidewalks it would have
@@ -119,13 +133,14 @@ public sealed class WorldSession : MonoBehaviour
         float decay=Response!=null?Response.DecayMultiplier:1f;
         Heat=Mathf.Max(0,Heat-decayTime*(decay==1f?Tuning.Heat.DecayPerSecond:Tuning.Heat.DecayPerSecond*decay));
     }
-    public void AddHeat(float amount) { float before=Heat; Heat=Mathf.Clamp(Heat+amount,0,Tuning.Heat.MaximumStars); Mode?.ObserveHeat(Heat); if (amount>0) troubleAgo=0; if (Heat!=before) HeatAdded?.Invoke(Heat-before); }
+    public void AddHeat(float amount) { if(IsPractice)return; float before=Heat; Heat=Mathf.Clamp(Heat+amount,0,Tuning.Heat.MaximumStars); Mode?.ObserveHeat(Heat); if (amount>0) troubleAgo=0; if (Heat!=before) HeatAdded?.Invoke(Heat-before); }
     public void Alarm(Vector3 position)
     {
         foreach (var npc in Npcs) if (npc!=null && npc.Role==NpcRole.Civilian && Vector3.Distance(position,npc.transform.position)<Tuning.Npcs.AlarmRadius) npc.Alarm(position);
     }
     public void OnDestruction(Vector3 position)
     {
+        if (IsPractice) return;
         if(Mode!=null&&Mode.Ended) return;
         Alarm(position); AddHeat(Tuning.Heat.DestructionHeat*Districts.HeatFactorAt(position));
         if (Progression.Data.Side!=PlayerSide.Villain) return;
@@ -135,11 +150,13 @@ public sealed class WorldSession : MonoBehaviour
     }
     public void OnAssault(CityNpc npc)
     {
+        if (IsPractice) return;
         Alarm(npc.transform.position);
         if (npc.Role!=NpcRole.Criminal || Progression.Data.Side==PlayerSide.Villain) AddHeat(Tuning.Heat.AssaultHeat*Districts.HeatFactorAt(npc.transform.position));
     }
     public void OnDefeat(CityNpc npc)
     {
+        if (IsPractice) return;
         if(Mode!=null&&Mode.Ended) return;
         if ((Progression.Data.Side==PlayerSide.Hero && npc.Role==NpcRole.Criminal) ||
             (Progression.Data.Side==PlayerSide.Villain && npc.Role!=NpcRole.Criminal))
@@ -154,7 +171,19 @@ public sealed class WorldSession : MonoBehaviour
         if (damage<=0||PlayerDead||(Mode!=null&&Mode.Ended)) return;
         if (!unblockable&&Powers!=null) damage=Powers.AbsorbIncoming(damage);
         if (damage<=0) return;
-        Health=Mathf.Max(0,Health-damage); PlayerDamaged?.Invoke(PlayerDead); if (PlayerDead) {Powers.Release(false);Mode?.PlayerDefeated();}
+        Health=Mathf.Max(0,Health-damage); PlayerDamaged?.Invoke(PlayerDead); if (PlayerDead) {Powers.Phase?.End();Powers.Release(false);Mode?.PlayerDefeated();}
+    }
+    /// The one authoritative healing entry point (health on kill today, run upgrades later). Never revives, never exceeds the
+    /// CURRENT MaxHealth (hero archetype x difficulty), and returns the health actually restored. A dead player, an ended
+    /// session or a zero request changes nothing and raises no event.
+    public float HealPlayer(float amount)
+    {
+        if (amount<=0f||PlayerDead||(Mode!=null&&Mode.Ended)) return 0f;
+        float before=Health;
+        Health=Mathf.Min(MaxHealth,Health+amount);
+        float applied=Health-before;
+        if (applied>0f) PlayerHealed?.Invoke(applied);
+        return applied;
     }
     public void ResolveCrime(CrimeEvent crime)
     {
@@ -191,6 +220,7 @@ public sealed class WorldSession : MonoBehaviour
     }
     public void ReconcilePolice()
     {
+        if (IsPractice) return;
         if(Mode!=null&&!Mode.Definition.SpawnPolice) return;
         int count=0; CityNpc hunter=null;
         foreach(var npc in Npcs) if(npc!=null&&!npc.Dead) { if(npc.Role==NpcRole.Cop&&npc.Encounter==null) count++; if(npc.Role==NpcRole.PursuingHero) hunter=npc; }

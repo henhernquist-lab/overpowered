@@ -26,7 +26,7 @@ public struct CivilianSummary
 }
 /// Session-level civilian outcomes (WorldSession.Civilians). Each outcome counts a civilian at most once; a despawn or a
 /// mission cleanup is not a death (only a lethal CityNpc.Damage is). Transient: nothing here is saved, and the per-actor
-/// keys are Unity instance ids that live only as long as the session. No morality, reputation or score effect: scoring and
+/// keys are Unity entity ids that live only as long as the session. No morality, reputation or score effect: scoring and
 /// challenges may READ the summary later.
 public sealed class CivilianLedger : MonoBehaviour
 {

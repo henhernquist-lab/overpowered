@@ -12,16 +12,43 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 2bd1bde3a7662419dac17bd0c42249ce, type: 3}
   m_Name: GameTuning
   m_EditorClassIdentifier: Assembly-CSharp::GameTuning
+  Melee:
+    BasicPunchDamage: {x: 25, y: 30}
+    BasicComboDamage: {x: 35, y: 40}
+    BasicHurricaneDamage: {x: 45, y: 55}
+    FinisherDamageMultiplier: 1.19
+    HurricaneDamageMultiplier: 0.34
+  CombatRanges:
+    EnemyHealthVariance: 0.1
+    PlayerDamageVariance: 0.1
   Movement:
     WalkSpeed: 5.2
     RunSpeed: 9
-    JumpSpeed: 8.5
+    JumpSpeed: 10
+    AirJumpSpeed: 8.5
+    MantleMinHeight: 0.25
+    MantleMaxHeight: 1.8
+    MantleReach: 0.65
+    MantleSpeed: 5
+    MantleMaxDrop: 0.75
+    ClimbSpeed: 5
+    ClimbSideSpeed: 4
+    ClimbLatchDistance: 0.5
+    ClimbNormalYLimit: 0.25
+    ClimbMinimumWallHeight: 2.2
+    ClimbMinimumWallWidth: 1.5
+    ClimbDetachPushSpeed: 5
+    ClimbWallJumpSpeed: 8.5
+    ClimbRelatchDelay: 0.35
+    ClimbTopOutDistance: 2.4
+    ClimbTopOutSpeed: 5
     Gravity: 24
-    FlightLift: 16
+    FlightLift: 14
     FlightForwardBoost: 8
     TurnResponse: 14
     GroundStickSpeed: 2
-    FlightResponse: 3
+    FlightResponse: 2.5
+    FlightBoostAcceleration: 14
     Health: 100
     RespawnDelay: 3
     Energy: 100
@@ -80,6 +107,18 @@ MonoBehaviour:
     CivilianColor: {r: 0.9, g: 0.75, b: 0.32, a: 1}
     CopColor: {r: 0.08, g: 0.2, b: 0.65, a: 1}
     HeroColor: {r: 0.85, g: 0.15, b: 0.15, a: 1}
+    PatrolSpeed: 2.2
+    RouteSpeedJitter: 0.12
+    RouteLookahead: 4
+    RouteRepathDistance: 1.5
+    RejoinRadius: 1.5
+    RouteLeaveDistance: 4
+    TransferChance: 0.1
+    RailBlendSeconds: 1.5
+    RailDisplacement: 0.75
+    JoinTimeout: 20
+    RouteSearchRadius: 250
+    RouteStuckSeconds: 3
   Progression:
     BaseLevelXp: 100
     PointsPerLevel: 1
@@ -93,9 +132,9 @@ MonoBehaviour:
     SaveFilename: overpowered-progression.json
   Heat:
     MaximumStars: 5
+    HeroThreshold: 4
     FriendlyPatrolCount: 2
     CopsPerStar: 2
-    HeroThreshold: 4
     DestructionHeat: 0.35
     AssaultHeat: 0.25
     DefeatHeat: 0.5
@@ -151,7 +190,7 @@ MonoBehaviour:
   Camera:
     Sensitivity: 3.5
     Pitch: 16
-    MinimumPitch: -10
+    MinimumPitch: -85
     MaximumPitch: 65
     LookHeight: 2.5
     Offset: {x: 0, y: 2.8, z: -7.6}
@@ -162,12 +201,17 @@ MonoBehaviour:
     EyeHeight: 1.62
     FirstPersonNearClip: 0.03
     EyeCollisionRadius: 0.15
-    FirstPersonMinimumPitch: -85
+    FirstPersonMinimumPitch: -89
     FirstPersonMaximumPitch: 85
     FlightFovIncrease: 5
     FlightFovSpeed: 8
     FlightFovResponse: 5
   Feel:
+    CartoonImpact: {fileID: 3432958286849152088, guid: 87ee7299dd44ed747af24dbb91bcd33b, type: 3}
+    CartoonImpacts: 1
+    CartoonPoolSize: 4
+    CartoonMinimumInterval: 0.18
+    CartoonLifetime: 0.8
     HeavyImpulse: 1000
     HeavyIncomingDamage: 15
     HitPauseSeconds: 0.06

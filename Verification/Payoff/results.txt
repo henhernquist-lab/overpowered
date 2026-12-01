@@ -43,9 +43,9 @@ PASS Grab 45kg in third person
 PASS Second click throws despite zero charges/cooldown: already paid grab
 PASS Release costs no extra charges or energy
 PASS Throw contacts aimed NPC: 45kg, first=False
-PASS Throw MISS=0.0261m, contact=(-26.000, 201.042, 21.668), crosshair=(-26.026, 201.045, 21.669), AddForce impulse=1922.4N.s, measured velocity delta~1917.4N.s, displacement=14.03m
-PASS Impact damage=35.00, transferred impulse=1176.3N.s; off-axis CONTROL 0 damage
-PASS NPC launch speed=15.416m/s
+PASS Throw MISS=0.0261m, contact=(-26.000, 201.042, 21.668), crosshair=(-26.026, 201.045, 21.669), AddForce impulse=1927.0N.s, measured velocity delta~1922.0N.s, displacement=13.98m
+PASS Impact damage=35.00, transferred impulse=1176.6N.s; off-axis CONTROL 0 damage
+PASS NPC launch speed=15.419m/s
 PASS Collision pays damage once
 PASS Grab 400kg in third person
 PASS Second click throws despite zero charges/cooldown: already paid grab
@@ -83,13 +83,8 @@ PASS Collision pays damage once
 PASS Wall CONTROL grab
 PASS Wall CONTROL throw
 PASS Real wall collision blocks throw; NPC behind wall unharmed
-PASS Equip flight + telekinesis
-PASS Existing Orbit Throw gathers three real props
-PASS Same LMB power input requests existing Orbit Throw volley
-ORBIT release 1: t=16.1612s velocity=4.711m/s
-ORBIT release 2: t=16.3136s velocity=6.861m/s
-ORBIT release 3: t=16.4644s velocity=8.454m/s
-PASS All three released through existing sequential coroutine
-PASS Orbit intervals=0.152/0.151s; configured=0.150s
-PASS Release did not reset or bypass synergy cooldown
+PASS Equip telekinesis + lightning
+PASS Flight secondary and Telekinesis + Lightning attacks: no synergy in the capped set; C refused with no cooldown.
+PASS LMB Telekinesis performs its own paid grab.
+PASS Second LMB throws the held prop (no orbit release path).
 LIMIT: real gameplay entry points and PhysX steps, not hardware input or human feel acceptance. FPS is in the separate PowerPayoffBenchmark run.

@@ -7,6 +7,7 @@ using System.Linq;
 using UnityEngine;
 using UnityEngine.AI;
 using UnityEngine.SceneManagement;
+using Unity.Profiling;
 
 /// See RosterVerification. Every power is equipped through PlayerProgression.SetLoadout (the Hero Forge save path), entered in
 /// a real Hero session, and fired through PowerUser.Use (LMB) / PowerUser.Channel (held LMB) against real CityNpc actors.
@@ -34,7 +35,9 @@ public sealed class RosterVerificationRunner : SessionVerificationRunner
         }
         // ---------------------------------------------------------------- data
         Check(NewPowers.All(id => Power(id) != null), "Six new PowerDefinition assets exist: " + string.Join(", ", NewPowers));
-        Check(Resources.LoadAll<PowerDefinition>("Powers").Count(p => !p.Id.StartsWith("verification-")) == 11, "Shipping roster is 11 powers.");
+        var shipping=Resources.LoadAll<PowerDefinition>("Powers").Where(p=>!p.Id.StartsWith("verification-")).Select(p=>p.Id).ToArray();
+        var expected=new[]{"darkness","fire","flight","force-field","ice","laser-eyes","lightning","poison","speed","strength","telekinesis","teleport","phase-shift"};
+        Check(shipping.Length==expected.Length&&expected.All(shipping.Contains),"Exact 13 retained definitions: 12 selectable powers plus legacy Flight.");
         foreach (var hero in F.Heroes) Check(NewPowers.All(id => Array.IndexOf(hero.AvailablePowers, Power(id)) >= 0), hero.DisplayName + " can equip all six new powers (AvailablePowers).");
         Check(NewPowers.All(id => profile.Owns(Power(id)) && profile.Tier(Power(id)) == 0) && profile.Data.Points == 0, "Fresh profile owns the six new powers at tier 0 with 0 points spent.");
         var laser = Power("laser-eyes");
@@ -85,52 +88,78 @@ public sealed class RosterVerificationRunner : SessionVerificationRunner
     }
     IEnumerator Darkness()
     {
-        Log("---- DARKNESS (Shadow Tendrils)");
+        Log("---- DARKNESS (two-target curse, root/slow and aura)");
         yield return Enter("darkness", "strength");
-        var rt = Runtime("darkness"); var stats = W.Powers.Stats(rt);
-        PlaceHero(W.City.Spawn + Vector3.up * .05f); Cam.GetComponent<ThirdPersonCamera>().enabled = false;
-        var points = NavPoints(12, 17).ToList();
-        Check(points.Count >= 2, "Two clear NavMesh points 12-17 m from the hero for live criminals.");
-        Vector3 pa = points[0]; Vector3 pb = points.FirstOrDefault(p => Vector3.Angle(p - W.Hero.transform.position, pa - W.Hero.transform.position) > 60);
-        Check(pb != Vector3.zero, "CONTROL criminal placed >60 deg from the target's bearing.");
-        var target = CityNpc.Spawn(W, pa, NpcRole.Criminal); var control = CityNpc.Spawn(W, pb, NpcRole.Criminal);
-        target.SetCombatStats(1000, target.ContactDamage); control.SetCombatStats(1000, control.ContactDamage);
-        yield return new WaitForSeconds(1f);
-        var v = new float[2]; yield return Speeds(new[] { target, control }, .6f, v);
-        Log($"MEASURED before root: target {v[0]:F2} m/s, control {v[1]:F2} m/s (live AI approaching a hero-side player).");
-        Check(v[0] > .3f, "Target criminal is really moving before the root.");
-        Aim(Chest(target)); int charges = rt.Charges; float hp = target.Health;
-        Check(W.Powers.Use(rt), "Shadow Tendrils cast on the aimed live criminal: " + W.Powers.Message);
-        Check(target.Rooted && !target.Frozen && rt.Charges == charges - 1, $"Target rooted (not frozen); charge spent {charges}->{rt.Charges}.");
-        Check(Mathf.Abs(hp - target.Health - stats.Damage) < .01f, $"Root damage == data: {hp - target.Health:F2} vs {stats.Damage}.");
+        var rt=Runtime("darkness");var stats=W.Powers.Stats(rt);var effect=(DarknessEffect)rt.Definition.Effect;
+        Check(stats.Charges==1&&rt.Definition.ChargeRecharge==9f&&effect.InitialRootSeconds>1f&&effect.SlowSpeedFactor==.4f,
+            "Darkness has one charge, 9 s base recharge, brief root and 60% movement slow.");
+        W.enabled=false;
+        foreach(var existing in W.Npcs.ToArray())if(existing!=null)Destroy(existing.gameObject);
         yield return null;
-        Check(target.GetComponent<RootedLook>() != null && target.GetComponent<RootedLook>().Showing && PowerVfx.Get().ActiveLines > 0, "Tendrils visible from the pooled line set while rooted.");
+        PlaceHero(W.City.Spawn+Vector3.up*.05f);Cam.GetComponent<ThirdPersonCamera>().enabled=false;
+        var points=NavPoints(12,17).ToList();var controlPoints=NavPoints(25,30).ToList();
+        Check(points.Count>=1&&controlPoints.Count>=1,"Clear live NavMesh points for target and distant movement control.");
+        Vector3 pa=points[0],pb=controlPoints.FirstOrDefault(p=>Vector3.Distance(p,pa)>effect.SecondaryRadius+18f&&
+            Vector3.Angle(p-W.Hero.transform.position,pa-W.Hero.transform.position)>60);
+        Check(pb!=Vector3.zero,"Uncursed control is outside the secondary-search radius and aim.");
+        var target=CityNpc.Spawn(W,pa,NpcRole.Criminal);var control=CityNpc.Spawn(W,pb,NpcRole.Criminal);
+        control.AlwaysAggro=true;
+        target.SetCombatStats(1000,target.ContactDamage);control.SetCombatStats(1000,control.ContactDamage);
+        yield return new WaitForSeconds(1f);
+        var speed=new float[2];yield return Speeds(new[]{target,control},.6f,speed);
+        float ordinary=speed[0];Log($"MEASURED Darkness before: target {ordinary:F3} m/s, control {speed[1]:F3} m/s.");
+        Check(ordinary>.3f&&speed[1]>.3f,"Both real agents move before the curse.");
+        Aim(Chest(target));float health=target.Health;
+        bool aimed=W.Powers.FindTarget(stats.Range,out var darkHit);
+        bool cast=W.Powers.Use(rt);
+        Check(cast&&DarknessEffect.LastPrimary==target&&DarknessEffect.LastSecondary==null,
+            $"Crosshair target alone receives the curse: aimed={aimed} hit={darkHit.collider?.name} target={target.name} primary={DarknessEffect.LastPrimary?.name} secondary={DarknessEffect.LastSecondary?.name} secondaryPosition={DarknessEffect.LastSecondary?.transform.position} targetPosition={target.transform.position} controlPosition={control.transform.position} activeNpcs={W.Npcs.Count(n=>n!=null&&!n.Dead)} message={W.Powers.Message}.");
+        Check(target.Rooted&&target.Slowed&&!target.Frozen&&rt.Charges==0,
+            "Initial root and slow coexist without a freeze; one charge spent.");
+        float direct=health-target.Health;
+        Check(direct>=stats.Damage*.9f-.001f&&direct<=stats.Damage*1.1f+.001f,
+            $"Direct damage {direct:F3} is the low rolled Darkness hit around {stats.Damage:F2}.");
+        Check(PowerVfx.Get().ActiveLines>0,"Aimed activation snap uses the pooled line effect.");
+        yield return null;
+        var curse=target.GetComponent<ShadowCursed>();var look=target.GetComponent<RootedLook>();
+        Check(curse!=null&&curse.Active&&look!=null&&look.Showing&&StatusPowerVfx.Get().ActiveRoots==1,
+            "The live curse holds one pooled visible restraint.");
         Capture("darkness-rooted.png");
-        yield return Speeds(new[] { target, control }, stats.Duration - .8f, v);
-        Log($"MEASURED during root ({stats.Duration - .8f:F1} s): target {v[0]:F3} m/s, control {v[1]:F2} m/s.");
-        Check(v[0] < .05f, "Rooted criminal does not move.");
-        Check(v[1] > .3f && !control.Rooted, "CONTROL: the un-rooted criminal keeps moving.");
-        yield return new WaitForSeconds(1.2f);
-        Check(!target.Rooted, "Root expires after its Duration.");
-        yield return Speeds(new[] { target }, 1f, v);
-        Log($"MEASURED after root: target {v[0]:F2} m/s.");
-        Check(v[0] > .3f, "Target moves again after the root ends.");
-        // Root is crowd control, not a stun: a rooted enemy in reach still attacks; a frozen one does not.
-        var rooted = target; var frozen = control; rooted.Root(4f);
-        int rootedWindups = rooted.Windups;
-        PlaceHero(rooted.transform.position + rooted.transform.forward * 1.5f);
-        float until = Time.time + 3.5f; while (rooted.Windups == rootedWindups && Time.time < until) yield return null;
-        Check(rooted.Windups > rootedWindups, "A rooted enemy with the player in reach still starts its attack (root is not a stun).");
-        frozen.Freeze(3f); int frozenWindups = frozen.Windups;
-        PlaceHero(frozen.transform.position + frozen.transform.forward * 1.5f);
+        yield return Speeds(new[]{target,control},.75f,speed);
+        Check(speed[0]<.08f&&speed[1]>.3f,"Rooted target has near-zero real displacement; uncursed control still moves.");
+        yield return new WaitForSeconds(.5f);
+        Check(!target.Rooted&&target.Slowed&&curse.Active&&look.Showing,
+            "Hard root expires while heavy slow and visible curse continue.");
+        yield return Speeds(new[]{target,control},.8f,speed);
+        Log($"MEASURED Darkness slowed: target {speed[0]:F3} m/s, control {speed[1]:F3} m/s; agent speed {target.Agent.speed:F3}.");
+        Check(speed[0]>.05f&&target.Agent.speed<=target.Archetype.MoveSpeed*.41f,
+            "Real movement resumes at no more than 40% configured enemy speed.");
+        Check(speed[1]>.3f&&!control.Slowed,"Uncursed movement control remains ordinary.");
+        yield return new WaitForSeconds(stats.Duration);
+        Check(!curse.Active&&!target.Slowed&&StatusPowerVfx.Get().ActiveRoots==0,
+            "Curse, slow and pooled tendrils all end.");
+        yield return Speeds(new[]{target},.6f,speed);
+        Check(speed[0]>.3f,"Real movement returns after the curse.");
+        // A root restricts movement but never silences the existing attack cycle.
+        int windups=target.Windups;target.Root(4f);PlaceHero(target.transform.position+target.transform.forward*1.5f);
+        float until=Time.time+3.5f;while(target.Windups==windups&&Time.time<until)yield return null;
+        Check(target.Windups>windups,"A rooted enemy in reach can still start an attack.");
+        control.Freeze(3f);windups=control.Windups;PlaceHero(control.transform.position+control.transform.forward*1.5f);
         yield return new WaitForSeconds(1.5f);
-        Check(frozen.Windups == frozenWindups, "CONTROL: a frozen enemy in reach starts no attack.");
-        // Charges CONTROL: 2 charges, 5 s recharge; the second cast is allowed, the third refused.
-        rt.Cooldown = 0; rt.Charges = 1; Aim(Chest(control)); Check(W.Powers.Use(rt), "Last charge casts.");
-        rt.Cooldown = 0; hp = target.Health; Aim(Chest(target)); bool third = W.Powers.Use(rt);
-        Check(!third && W.Powers.Message == "Blocked: 0 charges" && target.Health == hp, "CONTROL: zero charges refused, target untouched.");
-        rt.Charges = 1; rt.Cooldown = 0; Aim(W.Hero.transform.position + Vector3.up * 60 + Vector3.forward * 5); int before = rt.Charges;
-        Check(!W.Powers.Use(rt) && rt.Charges == before, "CONTROL: aiming at empty sky refuses and spends nothing.");
+        Check(control.Windups==windups,"Frozen control cannot attack in reach.");
+        Check(rt.Charges==1&&rt.Charges<=stats.Charges,"Real charge clock restored exactly one charge after 9 s.");
+        target.Agent.enabled=false;control.Agent.enabled=false;
+        target.transform.position=new Vector3(5,150.05f,6);control.transform.position=new Vector3(0,150.05f,6);
+        PlaceHero(new Vector3(0,150.05f,0));Physics.SyncTransforms();
+        Aim(Chest(control));Check(W.Powers.Use(rt)&&rt.Charges==0,"Recharged Darkness casts once more.");
+        Aim(Chest(target));health=target.Health;
+        Check(!W.Powers.Use(rt)&&W.Powers.Message=="Blocked: cooldown"&&target.Health==health,
+            "Immediate second cast is refused by its independent activation cooldown.");
+        yield return new WaitForSeconds(stats.Cooldown+.05f);health=target.Health;
+        Check(!W.Powers.Use(rt)&&W.Powers.Message=="Blocked: 0 charges"&&target.Health==health,
+            "After activation cooldown, empty single-charge gate still refuses without damage.");
+        rt.Charges=1;rt.Cooldown=0;Aim(W.Hero.transform.position+Vector3.up*60+Vector3.forward*5);
+        Check(!W.Powers.Use(rt)&&rt.Charges==1,"Empty aim refuses and preserves the sole charge.");
     }
     // ---------------------------------------------------------------- LASER EYES: channeled
     IEnumerator Hold(float seconds)
@@ -157,6 +186,15 @@ public sealed class RosterVerificationRunner : SessionVerificationRunner
         Check(Mathf.Abs((W.Heat - heat) - W.Tuning.Heat.AssaultHeat) < .02f, $"Heat rose by ONE assault ({W.Tuning.Heat.AssaultHeat}) across ~10 ticks, not one per tick.");
         Check(control.Health == 1000, "CONTROL: the cop beside the beam is untouched.");
         Check(PowerVfx.Get().BeamVisible, "Beam visible while held."); Capture("laser-beam.png");
+        var oldPosition=Cam.transform.position;var oldRotation=Cam.transform.rotation;
+        Cam.transform.position=W.Hero.transform.position+new Vector3(2.5f,2f,-3f);
+        Cam.transform.LookAt(Chest(cop));Capture("laser-beam-side.png");
+        Cam.transform.SetPositionAndRotation(oldPosition,oldRotation);
+        // The measured drain assertion above is complete. Start the separate throughput fixture full,
+        // because doubled drain no longer permits both windows on one partial energy bar.
+        W.Powers.Tick(100,true);
+        Check(Mathf.Approximately(W.Powers.Energy,W.Powers.MaxEnergy),"Throughput fixture starts at full energy through normal regeneration.");
+        yield return LaserThroughput();
         W.Powers.Channel(false, Time.deltaTime);
         Check(W.Powers.Channeling == null && Mathf.Approximately(rt.Cooldown, stats.Cooldown) && !PowerVfx.Get().BeamVisible, $"Releasing ends the channel, starts the {stats.Cooldown} s cooldown, hides the beam.");
         hp = cop.Health; yield return new WaitForSeconds(.4f);
@@ -173,6 +211,38 @@ public sealed class RosterVerificationRunner : SessionVerificationRunner
         // does for Strength) to test the energy gate on its own, in the same frame the channel ran dry.
         float dry = W.Powers.Energy; rt.Cooldown = 0f;
         Check(dry < d.ResourceCost && !W.Powers.Use(rt) && W.Powers.Message == "Blocked: energy" && W.Powers.Channeling == null, $"CONTROL: cannot start below the {d.ResourceCost} start cost (energy {dry:F2}).");
+    }
+    IEnumerator LaserThroughput()
+    {
+        var target=new RenderTexture(1280,720,24);target.Create();
+        var camera=Cam;var previous=camera.targetTexture;
+        camera.targetTexture=target;
+        for(int i=0;i<20;i++){yield return null;W.Powers.Channel(true,Time.deltaTime);camera.Render();}
+        int materialsBefore=Resources.FindObjectsOfTypeAll<Material>().Length;
+        int meshesBefore=Resources.FindObjectsOfTypeAll<Mesh>().Length;
+        int linesBefore=FindObjectsByType<LineRenderer>().Length;
+        int particlesBefore=FindObjectsByType<ParticleSystem>().Length;
+        int poolBefore=PowerVfx.Get().PoolCount;
+        using(var gc=ProfilerRecorder.StartNew(ProfilerCategory.Memory,"GC Allocated In Frame",1))
+        {
+            var watch=System.Diagnostics.Stopwatch.StartNew();int frames=0;long bytes=0;
+            while(watch.Elapsed.TotalSeconds<1.2&&W.Powers.Channeling!=null)
+            {yield return null;W.Powers.Channel(true,Time.deltaTime);camera.Render();bytes+=gc.LastValue;frames++;}
+            watch.Stop();
+            Log($"MEASURED laser 1280x720 active channel: FPS={frames/watch.Elapsed.TotalSeconds:F2} mean={watch.Elapsed.TotalMilliseconds/frames:F3}ms whole-frame GC={bytes/frames}B/frame frames={frames} lineRenderers={linesBefore}->{FindObjectsByType<LineRenderer>().Length} particleSystems={particlesBefore}->{FindObjectsByType<ParticleSystem>().Length} materials={materialsBefore}->{Resources.FindObjectsOfTypeAll<Material>().Length} meshes={meshesBefore}->{Resources.FindObjectsOfTypeAll<Mesh>().Length} beamPool={poolBefore}->{PowerVfx.Get().PoolCount}.");
+            Check(frames>20&&W.Powers.Channeling!=null,"Sustained channel performance sample stayed active.");
+        }
+        camera.targetTexture=previous;target.Release();Destroy(target);
+    }
+    IEnumerator EnterSecondary(string id)
+    {
+        yield return Home();
+        var hero=F.Heroes[0];
+        Check(Profile.SetLoadout(hero,Power("strength"),Power("fire"),Power(id),hero.Primary,hero.Secondary),
+            "Save "+hero.DisplayName+" with Strength + Fire attacks and "+id+" secondary through the loadout API.");
+        GameFlow.Instance.Select(Resources.Load<GameModeDefinition>("Modes/hero"));yield return Scene(GameFlow.CityScene);
+        Check(W.Powers.EquippedA==Power("strength")&&W.Powers.EquippedB==Power("fire")&&W.Powers.EquippedSecondary==Power(id),
+            "Session caches the valid secondary "+id+" in its F slot.");
     }
     // ---------------------------------------------------------------- LIGHTNING: chain
     IEnumerator Lightning()
@@ -202,7 +272,13 @@ public sealed class RosterVerificationRunner : SessionVerificationRunner
         Check(civilian.Health == 1000, "CONTROL: the civilian nearest the first target is never arced to.");
         Check(walled.Health == 1000, "CONTROL: the criminal behind a wall (nearer than jump 2) is skipped.");
         Check(far.Health == 1000, "CONTROL: the criminal 20 m from the chain is untouched.");
-        Check(PowerVfx.Get().Draws - draws == chain.Length, "One pooled arc line per strike."); Capture("lightning-chain.png");
+        Check(LightningEffect.LastVisualStrikes.Count==chain.Length&&
+            LightningEffect.LastVisualStrikes.Select(x=>x.Target).SequenceEqual(chain)&&
+            LightningEffect.LastVisualStrikes[0].Width>LightningEffect.LastVisualStrikes[1].Width*2&&
+            LightningEffect.LastVisualStrikes.Skip(2).All(x=>x.Width<LightningEffect.LastVisualStrikes[1].Width)&&
+            !LightningEffect.LastVisualStrikes.Any(x=>x.Target==beyondCap||x.Target==civilian||x.Target==walled),
+            "Visual arcs follow actual ordered hit targets; primary is dominant, skipped controls have no fake arc.");
+        Check(PowerVfx.Get().Draws - draws == chain.Length*2, "One core and one cached afterglow per real strike."); Capture("lightning-chain.png");
         yield return new WaitForSeconds(stats.Cooldown + .05f);
         float first = chain[0].Health; Aim(new Vector3(.5f, 150, 8.5f));
         Check(W.Powers.Use(rt) && LightningEffect.LastChain.Count > 0 && LightningEffect.LastChain[0] == chain[0] && chain[0].Health < first, "Bolt at the floor beside an enemy jumps to the nearest enemy.");
@@ -211,19 +287,24 @@ public sealed class RosterVerificationRunner : SessionVerificationRunner
     IEnumerator ForceField()
     {
         Log("---- FORCE FIELD (defensive)");
-        yield return Enter("force-field", "strength");
+        yield return EnterSecondary("force-field");
         Isolate(); var rt = Runtime("force-field"); var stats = W.Powers.Stats(rt); var effect = (ForceFieldEffect)rt.Definition.Effect;
         int damagedEvents = 0; Action<bool> count = died => damagedEvents++; W.PlayerDamaged += count;
         float health = W.Health;
         Check(W.Powers.Use(rt) && W.Powers.Shield != null && W.Powers.Shield.Up && W.Powers.Shield.RingsVisible, $"Force Field raised: {effect.Capacity} absorb for {stats.Duration} s.");
         Capture("force-field.png");
+        int ripples=W.Powers.Shield.HitRipples;
         W.DamagePlayer(25);
+        Check(W.Powers.Shield.HitRipples==ripples+1&&W.Powers.Shield.HitRippleVisible,
+            "Real absorbed amount triggers one local ripple on the boundary.");
         Check(W.Health == health && Mathf.Abs(W.Powers.Shield.Remaining - (effect.Capacity - 25)) < .01f && damagedEvents == 0, $"25 damage fully absorbed: health {W.Health}, field {W.Powers.Shield.Remaining}, 0 damage events.");
         W.DamagePlayer(50);
         float through = 50 - (effect.Capacity - 25);
         Check(Mathf.Abs(W.Health - (health - through)) < .01f && !W.Powers.Shield.Up && W.Powers.Shield.LastEnd == "broken" && !W.Powers.Shield.RingsVisible && damagedEvents == 1,
             $"50 damage: field absorbs its last {effect.Capacity - 25}, {through} reaches health ({W.Health}); field broken, rings hidden.");
+        ripples=W.Powers.Shield.HitRipples;
         health = W.Health; W.DamagePlayer(10);
+        Check(W.Powers.Shield.HitRipples==ripples,"CONTROL: damage with no raised shield draws no new ripple.");
         Check(Mathf.Abs(W.Health - (health - 10)) < .01f, "CONTROL: with the field down, damage reaches health in full.");
         rt.Charges = 1; rt.Cooldown = 0; Check(W.Powers.Use(rt) && W.Powers.Shield.Up, "Raise again.");
         rt.Charges = 1; rt.Cooldown = 0; Check(!W.Powers.Use(rt) && rt.Charges == 1 && W.Powers.Message == "Force field already up", "CONTROL: re-cast while up is refused and spends no charge.");
@@ -238,7 +319,7 @@ public sealed class RosterVerificationRunner : SessionVerificationRunner
     IEnumerator Speed()
     {
         Log("---- SPEED (burst dash)");
-        yield return Enter("speed", "strength");
+        yield return EnterSecondary("speed");
         Isolate(); var rt = Runtime("speed"); var stats = W.Powers.Stats(rt);
         var inPath = Actor(new Vector3(0, 150, 4.5f), NpcRole.Criminal, 1000);
         var civilian = Actor(new Vector3(.4f, 150, 6.5f), NpcRole.Civilian, 1000);
@@ -246,10 +327,18 @@ public sealed class RosterVerificationRunner : SessionVerificationRunner
         yield return new WaitForSeconds(.3f);
         Aim(W.Hero.transform.position + new Vector3(0, 1.5f, 20)); Vector3 start = W.Hero.transform.position;
         Check(W.Powers.Use(rt) && W.Hero.Dashing, "Dash starts: " + W.Powers.Message);
+        var speedVisual=W.Hero.GetComponentInChildren<DashTrail>();int priorStreaks=speedVisual!=null?speedVisual.StreakCount:0;
+        yield return new WaitForSeconds(.07f);
+        Check(speedVisual!=null&&speedVisual.Emitting&&speedVisual.StreakCount>priorStreaks,
+            "Speed has visible bounded displacement streaks during its real dash, before the end snap.");
+        Capture("speed-dash.png");
         yield return new WaitForSeconds(stats.Duration + .3f);
         Vector3 moved = W.Hero.transform.position - start; float flat = new Vector2(moved.x, moved.z).magnitude;
         Log($"MEASURED dash: {flat:F2} m horizontal (data {stats.Range} m in {stats.Duration} s), {moved.y:F2} m vertical, direction z {moved.z:F2}.");
         Check(!W.Hero.Dashing && Mathf.Abs(flat - stats.Range) < .6f && moved.z > stats.Range - .6f, "Dash covers its Range along the aim, through the enemy in its path.");
+        Check(speedVisual!=null&&speedVisual.RendererCount==12&&speedVisual.StreakCount>priorStreaks&&
+            Vector3.Dot(speedVisual.LastVisualDirection,moved.normalized)>.9f&&!speedVisual.Emitting,
+            "Speed uses bounded side streaks aligned with real dash displacement and stops emitting at the end.");
         Check(Mathf.Abs(1000 - inPath.Health - stats.Damage) < .01f, $"Criminal in the path clipped once: {1000 - inPath.Health} damage.");
         Check(civilian.Health == 1000, "CONTROL: civilian in the path untouched (hostile only).");
         Check(aside.Health == 1000, "CONTROL: criminal 3 m to the side untouched.");
@@ -270,11 +359,20 @@ public sealed class RosterVerificationRunner : SessionVerificationRunner
         Log("---- POISON (damage over time, spreads on death)");
         yield return Enter("poison", "strength");
         Isolate(); var rt = Runtime("poison"); var stats = W.Powers.Stats(rt); var effect = (PoisonEffect)rt.Definition.Effect;
-        var p = Actor(new Vector3(-6, 150, 10), NpcRole.Criminal, 1000); var cop = Actor(new Vector3(-10, 150, 10), NpcRole.Cop, 1000);
+        var p = Actor(new Vector3(-4, 150, 7), NpcRole.Criminal, 1000); var cop = Actor(new Vector3(4, 150, 8), NpcRole.Cop, 1000);
         yield return new WaitForSeconds(.3f);
-        Aim(Chest(p)); Check(W.Powers.Use(rt), "Poison the criminal.");
-        rt.Cooldown = 0; float heat = W.Heat; Aim(Chest(cop)); Check(W.Powers.Use(rt), "Poison the cop.");
+        int pulsesBefore=StatusPowerVfx.Get().PoisonPulses;
+        Aim(Chest(p)); Check(W.Powers.Use(rt), "Launch Poison at the criminal.");
+        float arrival=Time.time+2f;while(p.GetComponent<Poisoned>()==null&&Time.time<arrival)yield return null;
+        Check(p.GetComponent<Poisoned>()?.Active==true,"Physical Poison projectile actually hit the criminal before checking ticks.");
+        rt.Cooldown = 0; float heat = W.Heat; Aim(Chest(cop)); Check(W.Powers.Use(rt), "Launch Poison at the cop.");
+        arrival=Time.time+2f;while(cop.GetComponent<Poisoned>()==null&&Time.time<arrival)yield return null;
+        Check(cop.GetComponent<Poisoned>()?.Active==true,"Physical Poison projectile actually hit the cop before checking ticks.");
+        var statusPool=StatusPowerVfx.Get();
         yield return new WaitForSeconds(stats.Duration + .6f);
+        int actualTicks=p.GetComponent<Poisoned>().Ticks+cop.GetComponent<Poisoned>().Ticks;
+        Check(statusPool.PoisonPulses-pulsesBefore==actualTicks&&statusPool.ActivePoisons==0,
+            "Each real DoT tick gives one pooled toxic pulse and expiry clears both status visuals.");
         float expected = stats.Damage * stats.Duration;
         Check(Mathf.Abs(1000 - p.Health - expected) < .01f && !p.GetComponent<Poisoned>().Active, $"Total poison damage == {stats.Damage}/s x {stats.Duration} s = {expected} ({1000 - p.Health:F2}); then it stops.");
         Check(Mathf.Abs((W.Heat - heat) - W.Tuning.Heat.AssaultHeat) < .02f, $"Poisoning a cop adds ONE assault of Heat ({W.Heat - heat:F3}) over {cop.GetComponent<Poisoned>().Ticks} ticks.");
@@ -283,12 +381,16 @@ public sealed class RosterVerificationRunner : SessionVerificationRunner
         var n1 = Actor(new Vector3(2, 150, 10), NpcRole.Criminal, 1000); var n2 = Actor(new Vector3(0, 150, 12.5f), NpcRole.Criminal, 1000);
         var n3 = Actor(new Vector3(-3, 150, 10.5f), NpcRole.Criminal, 1000); var fourth = Actor(new Vector3(4, 150, 13), NpcRole.Criminal, 1000);
         var civ = Actor(new Vector3(1, 150, 8), NpcRole.Civilian, 1000); var outside = Actor(new Vector3(0, 150, 17.5f), NpcRole.Criminal, 1000);
-        int spreads = 0; Action<CityNpc, CityNpc> onSpread = (a, b) => spreads++; Poisoned.Spreading += onSpread;
+        int spreads=0,visualSpreads=Poisoned.VisualSpreads;
+        Action<CityNpc, CityNpc> onSpread=(a,b)=>spreads++;Poisoned.Spreading+=onSpread;
         rt.Charges = Mathf.Max(rt.Charges, 1); rt.Cooldown = 0; Aim(Chest(s)); Check(W.Powers.Use(rt), "Poison a 10 HP criminal with neighbours.");
         float until = Time.time + 3; while (!s.Dead && Time.time < until) yield return null;
         Check(s.Dead, "The poisoned criminal dies from the poison ticks.");
         bool On(CityNpc n) { var q = n.GetComponent<Poisoned>(); return q != null && q.Active; }
         Check(On(n1) && On(n2) && On(n3) && spreads == 3, $"Poison jumped to the three nearest enemies (events {spreads}).");
+        Check(Poisoned.VisualSpreads-visualSpreads==spreads&&
+            new[]{n1,n2,n3}.All(n=>n.GetComponent<Poisoned>().VisualActive),
+            "Spread visuals match only the three actual poisoned recipients, all with active pooled status cues.");
         Check(new[] { n1, n2, n3 }.All(n => n.GetComponent<Poisoned>().Generation == 1), "Spread targets are generation 1.");
         Check(!On(fourth), "CONTROL: the 4th enemy in range is skipped (MaxSpreadTargets).");
         Check(!On(civ), "CONTROL: the civilian beside it is not poisoned (enemies only).");

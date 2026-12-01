@@ -14,6 +14,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::PowerDefinition
   Id: fire
   DisplayName: Fire Blast
+  Role: 0
+  Selectable: 1
   Description: Launch an explosive physics projectile at the crosshair.
   Effect: {fileID: 11400000, guid: 8949018453c804f20a57c47d929925e4, type: 2}
   InitiallyUnlocked: 1
@@ -22,7 +24,7 @@ MonoBehaviour:
   Cooldown: 0.6
   ChargeRecharge: 1.5
   ResourceCost: 10
-  Damage: 45
+  Damage: 27
   Force: 450
   Radius: 3
   Range: 20
@@ -40,11 +42,20 @@ MonoBehaviour:
   Color: {r: 1, g: 0.25, b: 0.03, a: 1}
   PaletteColor: 16
   CastingPresentation: 1
+  Light:
+    Enabled: 1
+    Color: 16
+    Intensity: 3
+    Range: 8
+    Seconds: 0.32
+    Travel: 0.6
   MenuIcon: 1
+  Activation: 0
+  DrainPerSecond: 0
   Upgrades:
   - Name: Upgrade
     PointCost: 1
-    ExtraCharges: 1
+    ExtraCharges: 0
     ForceMultiplier: 1.4
     DamageMultiplier: 1.4
     DurationMultiplier: 1.3
@@ -52,7 +63,7 @@ MonoBehaviour:
     CooldownMultiplier: 0.9
   - Name: Upgrade
     PointCost: 1
-    ExtraCharges: 1
+    ExtraCharges: 0
     ForceMultiplier: 1.4
     DamageMultiplier: 1.4
     DurationMultiplier: 1.3

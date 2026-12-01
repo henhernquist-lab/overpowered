@@ -16,6 +16,7 @@ public sealed class GameModeSession : MonoBehaviour
     public int Successes { get; private set; }
     public int Failures { get; private set; }
     public int Defeats { get; private set; }
+    public float EncounterSpawnInterval => World.Difficulty.Interval(Definition.SpawnInterval);
     public float Elapsed { get; private set; }
     public bool Ended { get; private set; }
     public bool Paused { get; private set; }
@@ -64,6 +65,12 @@ public sealed class GameModeSession : MonoBehaviour
     public ChallengeTracker Challenges {get;private set;}
     public void Begin()
     {
+        // Temporary Endless-only progression. Data-driven (GameModeDefinition.RunProgression), never a mode-ID switch.
+        if (Definition.RunProgression && World.Run == null)
+        {
+            World.Run = gameObject.AddComponent<RunProgress>();
+            World.Run.Configure(World, UnityEngine.Random.Range(int.MinValue, int.MaxValue));
+        }
         Style=gameObject.AddComponent<StyleScoreTracker>(); Style.Begin(World.Powers);
         if(Definition.Director!=null) Director=Definition.Director.Begin(this);
         Challenges=gameObject.AddComponent<ChallengeTracker>(); Challenges.Begin(this);
@@ -78,7 +85,7 @@ public sealed class GameModeSession : MonoBehaviour
         if(Ended||Paused) return;
         Elapsed+=dt; spawnClock+=dt;
         if(Definition.SessionSeconds>0 && Elapsed>=Definition.SessionSeconds) { Finish(SessionOutcome.TimedOut,"Session time limit reached."); return; }
-        if(spawnClock>=Definition.SpawnInterval) { spawnClock=0; SpawnNext(); }
+        if(spawnClock>=EncounterSpawnInterval) { spawnClock=0; SpawnNext(); }
         if(Director!=null) Director.Tick(dt);
     }
     void Update() { Tick(Time.deltaTime); }
@@ -126,7 +133,7 @@ public sealed class GameModeSession : MonoBehaviour
     public void Finish(SessionOutcome outcome,string reason,bool home=false)
     {
         if(Ended) return;
-        Ended=true; World.MenuOpen=true; World.Powers.Release(false); World.Pursuit?.ResetState();
+        Ended=true; World.MenuOpen=true; World.Run?.Close(); World.Powers.Release(false); World.Pursuit?.ResetState();
         home|=!Definition.ShowResults;
         var result=new SessionResult {ModeId=Definition.Id,ModeName=Definition.DisplayName,Outcome=outcome,Reason=reason,Score=Score,Xp=XpEarned,Successes=Successes,Failures=Failures,Defeats=Defeats,Seconds=Elapsed,
             Side=World.Progression.Data.Side,Rescues=Rescues,PeakHeat=PeakHeat,TimeLimit=Definition.SessionSeconds,StartLevel=startLevel,StartXp=startXp,Layout=Definition.Results};

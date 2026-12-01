@@ -11,10 +11,13 @@ using UnityEngine;
 /// energy needed to START, no charge is spent, DrainPerSecond is taken every frame while held, and Cooldown starts when the
 /// channel ends. Defensive powers (Force Field) are ordinary instant activations whose effect acts on the player.
 public enum PowerActivation { Instant, Channeled }
+public enum PowerRole { Combat, Secondary }
 [CreateAssetMenu(menuName = "Overpowered/Power")]
 public sealed class PowerDefinition : ScriptableObject
 {
     public string Id, DisplayName;
+    public PowerRole Role;
+    [Tooltip("Normal Forge selection. False retains legacy or staged definitions without exposing them.")] public bool Selectable=true;
     [TextArea] public string Description;
     public PowerEffect Effect;
     public bool InitiallyUnlocked;
@@ -27,6 +30,7 @@ public sealed class PowerDefinition : ScriptableObject
     public Color Color = new Color(1f,.25f,.03f);
     public CityColor PaletteColor = CityColor.Fire;
     public bool CastingPresentation;
+    [Tooltip("Optional short-lived pooled point light. Disabled powers never request one.")] public PowerLightSpec Light=new PowerLightSpec();
     public MenuGlyph MenuIcon=MenuGlyph.Star;
     public PowerActivation Activation = PowerActivation.Instant;
     [Tooltip("Channeled only: energy per second while the fire button is held (ResourceCost is the minimum energy to start).")]
@@ -43,10 +47,12 @@ public sealed class PowerDefinition : ScriptableObject
         return s;
     }
 }
-public struct PowerStats { public int Charges; public float Cooldown, Damage, Force, Range, Radius, Duration; }
+public struct PowerStats { public float? DamageVariance; public int Charges; public float Cooldown, Damage, Force, Range, Radius, Duration; }
 public abstract class PowerEffect : ScriptableObject
 {
     public virtual bool IsFlight => false;
+    public virtual bool IsMelee => false;
+    public virtual bool HasRuntimePresentation => false;
     public abstract bool Execute(PowerUser user, PowerRuntime power);
 }
 /// Held powers: Execute starts the channel (true = started), Sustain runs every frame it stays held, Stop runs once when it ends.
@@ -60,5 +66,6 @@ public sealed class PowerRuntime
     public PowerDefinition Definition;
     public int Charges;
     public float Cooldown, ChargeTimer, Fuel;
+    public float ActivationCooldownMultiplier=1;
     public PowerRuntime(PowerDefinition definition) { Definition = definition; Charges = definition.Charges; Fuel = definition.Duration; }
 }

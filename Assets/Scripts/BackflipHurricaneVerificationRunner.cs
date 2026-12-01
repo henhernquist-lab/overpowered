@@ -13,6 +13,7 @@ using UnityEngine.SceneManagement;
 /// existing Strength charge pool and CombatImpact.Blast) and pairs each with a control.
 public sealed class BackflipHurricaneVerificationRunner : MonoBehaviour
 {
+    public string HeroId="";
     public Action<int> Finished;readonly List<string> lines=new List<string>();WorldSession W=>WorldSession.Instance;
     HumanoidPresentation P=>W.Hero.GetComponent<HumanoidPresentation>();
     void Log(string text){lines.Add(text);Debug.Log("[ABILITIES VERIFY] "+text);File.WriteAllLines("Verification/Abilities/results.txt",lines);}
@@ -74,11 +75,16 @@ public sealed class BackflipHurricaneVerificationRunner : MonoBehaviour
     IEnumerator Run()
     {
         yield return Scene("Home");Check(Camera.main!=null,"CONTROL: Home camera retained.");
+        if(HeroId!="")
+        {
+            var profile=FindAnyObjectByType<ModeScreens>().Profile;var selected=Resources.Load<ForgeCatalog>("ForgeCatalog").Hero(HeroId);
+            Check(selected.Id==HeroId&&profile.SetLoadout(selected,profile.EquippedA,profile.EquippedB,selected.Primary,selected.Secondary),"Gesture hero selected through progression: "+selected.DisplayName);
+        }
         GameFlow.Instance.Select(Resources.Load<GameModeDefinition>("Modes/hero"));yield return Scene("Prototype");
-        W.MenuOpen=true; // Verification drives the abilities directly; the hero keeps its normal physics.
+        W.MenuOpen=false; // Movement entry points obey the same input gates as live gameplay.
         Check(P.Animator!=null&&P.Animator.runtimeAnimatorController!=null,"CONTROL: shared humanoid Animator is live before the gestures.");
         Log($"CONFIG backflip: cooldown={HeroAbilityTuning.BackflipCooldown:F2}s dash={HeroAbilityTuning.BackflipSeconds:F2}s distance={HeroAbilityTuning.BackflipDistance:F1}m hop={HeroAbilityTuning.BackflipHopSpeed:F2}m/s; clip start={P.Tuning.BackflipStartSeconds:F3}s length={P.Tuning.Backflip.length:F4}s fitted playback={((P.Tuning.Backflip.length-P.Tuning.BackflipStartSeconds)/HeroAbilityTuning.BackflipSeconds):F2}x");
-        Log($"CONFIG hurricane kick: start={P.Tuning.KickStartSeconds:F3}s impact={P.Tuning.KickImpactSeconds:F3}s playback={P.Tuning.KickPlayback:F2}x -> configured windup={P.Tuning.KickWindup*1000:F1}ms; force x{HeroAbilityTuning.KickForceMultiplier:F2} damage x{HeroAbilityTuning.KickDamageMultiplier:F2} radius={HeroAbilityTuning.KickRadius:F2}m vs punch radius {W.Powers.Stats(W.Powers.Strength).Radius:F2}m");
+        Log($"CONFIG hurricane kick: start={P.Tuning.KickStartSeconds:F3}s impact={P.Tuning.KickImpactSeconds:F3}s playback={P.Tuning.KickPlayback:F2}x -> configured windup={P.Tuning.KickWindup*1000:F1}ms; force x{HeroAbilityTuning.KickForceMultiplier:F2} damage x{W.Tuning.Melee.HurricaneDamageMultiplier:F2} radius={HeroAbilityTuning.KickRadius:F2}m vs punch radius {W.Powers.Stats(W.Powers.Strength).Radius:F2}m");
         yield return Backflip();
         yield return ChargePool();
         yield return Melee();
@@ -98,6 +104,8 @@ public sealed class BackflipHurricaneVerificationRunner : MonoBehaviour
         yield return null;
         Check(P.Animator.GetCurrentAnimatorStateInfo(0).IsName("Backflip"),"Backflip dispatches the shared humanoid's Backflip state (previously named Unwired Backflip).");
         Check(P.State=="Backflip"&&events==1,"Presentation reports the backflip as the active action from one real event.");
+        int backflipHits=P.HitCount;P.Damage(false);yield return null;
+        Check(P.HitCount==backflipHits+1&&P.State=="Backflip"&&P.Animator.GetCurrentAnimatorStateInfo(0).IsName("Backflip"),"Light-hit presentation CONTROL counts damage without stealing the active Backflip pose.");
         Check(W.Hero.BackflipActive&&W.Hero.BackflipCount==1,"Accepted backflip opens its dash window and counts one use.");
         float until=Time.time+HeroAbilityTuning.BackflipSeconds+.15f;
         while(Time.time<until){peak=Mathf.Max(peak,W.Hero.transform.position.y);yield return null;}
@@ -120,6 +128,7 @@ public sealed class BackflipHurricaneVerificationRunner : MonoBehaviour
         Check(W.Hero.TryBackflip()&&W.Hero.BackflipCount==2&&events==2,"Recharged backflip fires again (use 2), so the cooldown is a real gate rather than a permanent block.");
         yield return new WaitForSeconds(HeroAbilityTuning.BackflipSeconds+.45f);
         Check(P.State=="Locomotion",$"Backflip returns the presentation to locomotion once the dash ends (state={P.State}, grounded={W.Hero.GetComponent<CharacterController>().isGrounded}, local velocity={W.Hero.PresentationState.LocalVelocity:F2}).");
+        W.MenuOpen=true;Check(!W.Hero.TryJump(),"CONTROL: menu-open grounded jump is refused.");W.MenuOpen=false;
         Check(W.Hero.TryJump(),"CONTROL: existing grounded jump still accepted after the backflip.");
         yield return null;Check(P.State=="Jump","CONTROL: jump still dispatches its existing presentation event.");
         yield return new WaitForSeconds(1.6f);
@@ -172,7 +181,11 @@ public sealed class BackflipHurricaneVerificationRunner : MonoBehaviour
         float priorMarker=P.LastKickAnimationImpactTime;
         Check(W.Hero.TryHurricaneKick(),"Hurricane Kick accepted through the Super Strength runtime.");
         yield return null;
-        Check(P.Animator.GetCurrentAnimatorStateInfo(0).IsName("Hurricane Kick"),"Hurricane Kick dispatches the shared humanoid's Hurricane Kick state (previously Unwired Hurricane Kick).");
+        Check(P.Animator.GetCurrentAnimatorStateInfo(0).IsName("Hurricane Kick")&&
+            P.Tuning.HurricaneKick!=P.Tuning.MarteloKick&&P.Tuning.HurricaneKick.name.Contains("Hurricane"),
+            "Hurricane Kick dispatches the original spinning clip, distinct from the Martelo combo finisher.");
+        int kickHits=P.HitCount;P.Damage(false);yield return null;
+        Check(P.HitCount==kickHits+1&&P.State=="Hurricane Kick"&&P.Animator.GetCurrentAnimatorStateInfo(0).IsName("Hurricane Kick"),"Light-hit presentation CONTROL leaves the active spinning Hurricane and impact marker intact.");
         yield return WaitFor(()=>W.Hero.LastKickImpactTime!=prior,2f,"kick force");
         Log($"KICK geometry at impact: origin={W.Hero.transform.position+Vector3.up*HeroAbilityTuning.KickOriginHeight+W.Hero.transform.forward*HeroAbilityTuning.KickOriginOffset:F2}; near target {Vector3.Distance(W.Hero.transform.position+Vector3.up*HeroAbilityTuning.KickOriginHeight+W.Hero.transform.forward*HeroAbilityTuning.KickOriginOffset,near.position):F2}m, far target {Vector3.Distance(W.Hero.transform.position+Vector3.up*HeroAbilityTuning.KickOriginHeight+W.Hero.transform.forward*HeroAbilityTuning.KickOriginOffset,far.position):F2}m from it");
         yield return WaitFor(()=>P.LastKickAnimationImpactTime!=priorMarker,1f,"kick animation impact marker");
@@ -192,7 +205,7 @@ public sealed class BackflipHurricaneVerificationRunner : MonoBehaviour
     {
         var punchCop=CityNpc.Spawn(W,W.City.Spawn+Vector3.up*.1f,NpcRole.Cop);
         Check(punchCop!=null,"CONTROL: a cop spawns on the NavMesh as a damage target.");
-        punchCop.Freeze(90);
+        punchCop.Freeze(90,ice:false);
         Check(TryAimAt(punchCop.transform,out var position,out var rotation),$"CONTROL: a clear ground position faces the {punchCop.Role} target.");
         MoveTo(position,rotation);yield return Settle();
         float punchBefore=punchCop.Health;
@@ -205,7 +218,7 @@ public sealed class BackflipHurricaneVerificationRunner : MonoBehaviour
         Check(punchDamage>0f,$"CONTROL: the punch really damaged the cop ({punchDamage:F1} of {punchBefore:F0} health); no geometry shielded it.");
         var kickCop=CityNpc.Spawn(W,W.City.Spawn+Vector3.up*.1f,NpcRole.Cop);
         Check(kickCop!=null,"CONTROL: a second identical cop spawns for the kick comparison.");
-        kickCop.Freeze(90);
+        kickCop.Freeze(90,ice:false);
         Check(TryAimAt(kickCop.transform,out position,out rotation),$"CONTROL: a clear ground position faces the second {kickCop.Role} target.");
         MoveTo(position,rotation);yield return Settle();
         float kickBefore=kickCop.Health;
@@ -221,7 +234,8 @@ public sealed class BackflipHurricaneVerificationRunner : MonoBehaviour
     }
     IEnumerator Regressions()
     {
-        Check(W.Tuning.Movement.WalkSpeed==5.2f&&W.Tuning.Movement.RunSpeed==9f&&W.Tuning.Movement.JumpSpeed==8.5f,"CONTROL: movement constants unchanged (walk 5.2 / run 9 / jump 8.5 m/s).");
+        Check(W.Tuning.Movement.WalkSpeed==5.2f&&W.Tuning.Movement.RunSpeed==9f&&W.Tuning.Movement.JumpSpeed==10f,
+            "CONTROL: walk/run remain 5.2/9 m/s; requested grounded-jump buff is 10 m/s.");
         var stats=W.Powers.Stats(W.Powers.Strength);
         Check(stats.Force==1350f&&stats.Radius==3.3f&&stats.Damage==35f&&stats.Charges==3&&Mathf.Approximately(stats.Cooldown,.45f),"CONTROL: Super Strength tier-0 punch stats unchanged (1350 N·s / 3.3 m / 35 dmg / 3 charges / 0.45 s).");
         Move(W.City.Spawn+Vector3.up*200);yield return new WaitForSeconds(.3f);

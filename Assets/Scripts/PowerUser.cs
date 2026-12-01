@@ -1,8 +1,18 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-public sealed class PowerUser : MonoBehaviour
+public sealed partial class PowerUser : MonoBehaviour
 {
+    /// Resolve one logical attack; Stats remains the authored, upgraded mean. Never call from a tick loop.
+    public float RollDamage(float mean, float? variance = null) => WorldSession.Instance.Rolls.Damage(mean, variance ?? WorldSession.Instance.Tuning.CombatRanges.PlayerDamageVariance);
+    public SessionDifficulty Difficulty => WorldSession.Instance!=null?WorldSession.Instance.Difficulty:new SessionDifficulty(null);
+    public float EnergyCost(PowerRuntime power) => power.Definition.ResourceCost*Difficulty.EnergyUsage*RunEnergyCost(power.Definition.Id);
+    public float ChannelDrain(PowerRuntime power) => power.Definition.DrainPerSecond*Difficulty.EnergyUsage*RunEnergyCost(power.Definition.Id);
+    static float RunEnergyCost(string id) { var run = WorldSession.Instance != null ? WorldSession.Instance.Run : null; return run != null ? run.Mods.EnergyCost(id) : 1f; }
+    static float RunMaxEnergy => WorldSession.Instance != null && WorldSession.Instance.Run != null ? WorldSession.Instance.Run.Mods.MaxEnergy : 1f;
+    static float RunEnergyRegen => WorldSession.Instance != null && WorldSession.Instance.Run != null ? WorldSession.Instance.Run.Mods.EnergyRegen : 1f;
+    public float ChargeRecharge(PowerRuntime power) => power.Definition.ChargeRecharge*Difficulty.Cooldown;
+    public float ResolveDamage(float damage) => damage * Difficulty.PlayerDamage;
     public readonly List<PowerRuntime> Powers = new List<PowerRuntime>();
     public SuperHeroController Hero { get; private set; }
     public PlayerProgression Progression { get; private set; }
@@ -10,12 +20,26 @@ public sealed class PowerUser : MonoBehaviour
     public PowerRuntime Strength { get; private set; }
     public PowerRuntime Selected { get; private set; }
     public float Energy { get; private set; }
+    public bool TrySpendEnergy(float amount)
+    {
+        if(float.IsNaN(amount)||float.IsInfinity(amount)||amount<0||Energy<amount)return false;
+        Energy-=amount;return true;
+    }
+    /// Practice-only refill. Never touches a session profile: the lab's progression is transient (null SavePath).
+    public bool RestorePracticeEnergy()
+    {
+        var world=WorldSession.Instance;
+        if(world==null||!world.IsPractice||world.Powers!=this)return false;
+        Energy=MaxEnergy; return true;
+    }
     public string Message = "Ready";
     public event System.Action<PowerDefinition> Activated;
     public Rigidbody HeldBody { get; private set; }
+    public TelekinesisPresentation TelekinesisVisual { get; private set; }
     public ForgeCatalog Forge {get;private set;}
     public PowerDefinition EquippedA {get;private set;}
     public PowerDefinition EquippedB {get;private set;}
+    public PowerDefinition EquippedSecondary {get;private set;}
     public PowerSynergyDefinition Synergy {get;private set;}
     public HeroDefinition HeroDefinition {get;private set;}
     public SynergyRunner SynergyRunner {get;private set;}
@@ -51,11 +75,13 @@ public sealed class PowerUser : MonoBehaviour
     }
     /// Force Field (or null): the player's damage-absorbing shield. WorldSession.DamagePlayer routes damage through it.
     public PlayerShield Shield { get; private set; }
+    public PlayerPhaseShift Phase { get; private set; }
+    public bool OffensiveActionsBlocked => Phase != null && Phase.Active;
     /// The session hero's archetype (baseline without a Forge hero).
     public HeroStats HeroStats => HeroDefinition != null && HeroDefinition.Stats != null ? HeroDefinition.Stats : HeroStats.Baseline;
-    public float MaxEnergy => config.Energy * HeroStats.MaxEnergy;
-    public float EnergyRegen => config.EnergyRecharge * HeroStats.EnergyRegen;
-    public bool IsEquipped(PowerDefinition definition)=>definition!=null&&(Forge==null||definition==EquippedA||definition==EquippedB);
+    public float MaxEnergy => config.Energy * HeroStats.MaxEnergy * RunMaxEnergy;
+    public float EnergyRegen => config.EnergyRecharge * HeroStats.EnergyRegen * RunEnergyRegen;
+    public bool IsEquipped(PowerDefinition definition)=>definition!=null&&(Forge==null||definition==EquippedA||definition==EquippedB||definition==EquippedSecondary);
     public Vector3 AimOrigin
     {
         get
@@ -98,23 +124,63 @@ public sealed class PowerUser : MonoBehaviour
             if (definition.Id == "strength") Strength = runtime;
         }
         Forge=Resources.Load<ForgeCatalog>("ForgeCatalog");
-        EquippedA=progression.EquippedA;EquippedB=progression.EquippedB;HeroDefinition=progression.SelectedHero;
+        EquippedA=progression.EquippedA;EquippedB=progression.EquippedB;EquippedSecondary=progression.EquippedSecondary;HeroDefinition=progression.SelectedHero;
         Energy = MaxEnergy;
-        Synergy=Forge?.Resolve(EquippedA,EquippedB);
-        Selected = Powers.Find(p=>IsEquipped(p.Definition)&&!p.Definition.Effect.IsFlight)??Strength; progression.Changed += Refresh;
+        ResolveSynergy();
+        Selected = Powers.Find(p=>p.Definition==EquippedA)??Strength; progression.Changed += Refresh;
         Refresh();
+        if(Selected?.Definition.Effect.HasRuntimePresentation==true)_=Expansion;
+        var phaseDefinition=System.Array.Find(definitions,d=>d.Effect is PhaseShiftEffect);
+        if(phaseDefinition!=null){Phase=gameObject.AddComponent<PlayerPhaseShift>();Phase.Initialize(this,phaseDefinition.PaletteColor);}
         // Stats: one equipped session per power (a Forge loadout's two powers; without a Forge every power counts).
         foreach (var p in Powers) if (IsEquipped(p.Definition) && progression.Owns(p.Definition)) { var u = progression.Usage(p.Definition.Id, true); if (u != null) u.Sessions++; }
         if(Forge!=null){SynergyRunner=gameObject.AddComponent<SynergyRunner>();SynergyRunner.Initialize(this);}
     }
     public PowerStats Stats(PowerRuntime power)
     {
-        var s = power.Definition.GetStats(Mathf.Max(0, Progression.Tier(power.Definition)));
+        // In a RUN, persistent power tiers are deliberately ignored: every run starts from the power's base values, so a
+        // maxed menu account has no head start. Outside a run (Free Play, Hero/Villain, Battle Lab) tiers apply as before.
+        var activeRun = WorldSession.Instance != null ? WorldSession.Instance.Run : null;
+        var s = power.Definition.GetStats(activeRun != null ? 0 : Mathf.Max(0, Progression.Tier(power.Definition)));
         var h = HeroStats;
         // Hero archetype: melee (Super Strength's punch/kick) scales damage and knockback; every other power scales damage and cooldown.
         if (power.Definition.Effect is PunchEffect) { s.Damage *= h.MeleeDamage; s.Force *= h.MeleeDamage; }
+        else if (power.Definition.Effect != null && power.Definition.Effect.IsMelee) { s.Damage *= h.MeleeDamage; s.Force *= h.MeleeDamage; s.Cooldown *= h.CooldownMultiplier; }
         else if (power.Definition.Effect == null || !power.Definition.Effect.IsFlight) { s.Damage *= h.PowerDamage; s.Cooldown *= h.CooldownMultiplier; }
+        s.Cooldown *= Difficulty.Cooldown;
+        // RUN UPGRADES: applied last, exactly once, after persistent tier / hero / difficulty. A run without state is a
+        // no-op, so every existing mode is bit-identical. No shared ScriptableObject is ever written.
+        var run = activeRun;
+        if (run != null)
+        {
+            var m = run.Mods; string id = power.Definition.Id;
+            s.Damage *= m.Damage(id) * m.AllPowerDamage;
+            s.Cooldown *= m.Cooldown(id);
+            s.Radius *= m.Radius(id); s.Range *= m.Range(id); s.Duration *= m.Duration(id);
+            s.Charges += m.ExtraCharges(id);
+            if (power.Definition.Effect is PunchEffect) { s.Damage *= m.MeleeDamage; s.Force *= m.MeleeDamage; }
+            s.Cooldown = Mathf.Max(RunTuning.MinPowerCooldown, s.Cooldown);
+        }
         return s;
+    }
+    /// Called by RunProgress after a pick. Only the power a charge card targets is refilled; every other power merely clamps
+    /// to its cap, so a damage pick can never hand out a free charge. Fuel is always clamped to the (possibly larger) cap.
+    public void RefreshRunStats(RunUpgradeDefinition picked = null)
+    {
+        foreach (var p in Powers)
+        {
+            var stats = Stats(p);
+            bool refill = picked != null && picked.Stat == RunStat.ExtraCharges && picked.PowerId == p.Definition.Id;
+            p.Charges = refill ? stats.Charges : Mathf.Min(p.Charges, stats.Charges);
+            p.Fuel = Mathf.Min(stats.Duration, p.Fuel);
+        }
+    }
+    /// RUN EVOLUTION: TWIN DETONATION counts the player's own casts (per body, so a new session starts the cycle over).
+    public int RunCastCount;
+    public void ResolveSynergy()
+    {
+        var signatures=Resources.Load<SignatureCatalog>("SignatureCatalog");
+        Synergy=signatures!=null&&signatures.Enabled?Progression.EquippedSignature:Forge?.Resolve(EquippedA,EquippedB,EquippedSecondary);
     }
     void Refresh()
     {
@@ -122,8 +188,8 @@ public sealed class PowerUser : MonoBehaviour
     }
     public bool Select(PowerRuntime power)
     {
-        if (power==null||!Powers.Contains(power)||!IsEquipped(power.Definition)||!Progression.Owns(power.Definition)) return false;
-        Release(false); EndChannel(); Selected = power; Message = power.Definition.Description; return true;
+        if (power==null||!Powers.Contains(power)||power.Definition.Role!=PowerRole.Combat||!IsEquipped(power.Definition)||!Progression.Owns(power.Definition)) return false;
+        Release(false); EndChannel(); Selected = power; if(power.Definition.Effect.HasRuntimePresentation)_=Expansion; Message = power.Definition.Description; return true;
     }
     /// Number key (1-9) for a power. With Hero Forge: 1 = equipped slot A, 2 = slot B (the roster has more than nine powers,
     /// so list positions cannot be keys). Without a catalog (legacy all-powers sessions): list position + 1. 0 = no key.
@@ -138,8 +204,15 @@ public sealed class PowerUser : MonoBehaviour
         if (Forge != null) { var d = number == 1 ? EquippedA : number == 2 ? EquippedB : null; return d == null ? null : Powers.Find(p => p.Definition == d); }
         return number >= 1 && number <= Mathf.Min(9, Powers.Count) ? Powers[number - 1] : null;
     }
+    public PowerRuntime SecondaryRuntime => EquippedSecondary == null ? null : Powers.Find(p=>p.Definition==EquippedSecondary);
+    public bool UseSecondary()
+    {
+        var power=SecondaryRuntime;
+        if(power==null||power.Definition.Effect.IsFlight){Message="Hold F in the air to fly";return false;}
+        return Use(power);
+    }
     /// Damage the player is about to take, after the Force Field (if raised) absorbs what it can.
-    public float AbsorbIncoming(float damage) => Shield != null ? Shield.Absorb(damage) : damage;
+    public float AbsorbIncoming(float damage) => OffensiveActionsBlocked ? 0f : Shield != null ? Shield.Absorb(damage) : damage;
     /// The player's single shield component (created on first use, then reused for every later cast).
     public PlayerShield ShieldComponent()
     {
@@ -155,19 +228,20 @@ public sealed class PowerUser : MonoBehaviour
             if (grounded && power.Definition.Effect.IsFlight) power.Fuel = Mathf.Min(s.Duration, power.Fuel + power.Definition.GroundRecharge * dt);
             if (power.Charges >= s.Charges) { power.ChargeTimer = 0f; continue; }
             power.ChargeTimer += dt;
-            while (power.ChargeTimer >= Mathf.Max(.001f, power.Definition.ChargeRecharge) && power.Charges < s.Charges)
-            { power.Charges++; power.ChargeTimer -= Mathf.Max(.001f, power.Definition.ChargeRecharge); }
+            while (power.ChargeTimer >= Mathf.Max(.001f, ChargeRecharge(power)) && power.Charges < s.Charges)
+            { power.Charges++; power.ChargeTimer -= Mathf.Max(.001f, ChargeRecharge(power)); }
         }
     }
     public bool ConsumeFlight(float dt)
     {
-        if (dt<=0||Flight == null || !IsEquipped(Flight.Definition)||!Progression.Owns(Flight.Definition) || Flight.Fuel <= 0f) return false;
-        Flight.Fuel = Mathf.Max(0f, Flight.Fuel - dt * Flight.Definition.ResourceCost); return true;
+        if (OffensiveActionsBlocked||dt<=0||Flight == null || !IsEquipped(Flight.Definition)||!Progression.Owns(Flight.Definition) || Flight.Fuel <= 0f) return false;
+        Flight.Fuel = Mathf.Max(0f, Flight.Fuel - dt * Flight.Definition.ResourceCost * RunEnergyCost(Flight.Definition.Id)); return true;
     }
     public bool Use(PowerRuntime power)
     {
+        if(OffensiveActionsBlocked){Message="Cannot attack while phased";return false;}
         if(power==null||!Powers.Contains(power)||!IsEquipped(power.Definition)){Message="Power not equipped";return false;}
-        if(SynergyRunner!=null&&SynergyRunner.Busy)
+        if(SynergyRunner!=null&&SynergyRunner.Busy&&!(power.Definition.Role==PowerRole.Combat&&SynergyRunner.Definition.Effect.AllowsPrimaryActions))
         {
             Message="Synergy in progress";return false;
         }
@@ -176,14 +250,15 @@ public sealed class PowerUser : MonoBehaviour
         if (power.Cooldown > 0f) { Message = "Blocked: cooldown"; return false; }
         if (power.Definition.Activation == PowerActivation.Channeled) return BeginChannel(power);
         if (power.Charges <= 0) { Message = "Blocked: 0 charges"; return false; }
-        if (Energy < power.Definition.ResourceCost) { Message = "Blocked: energy"; return false; }
+        if (Energy < EnergyCost(power)) { Message = "Blocked: energy"; return false; }
         Message = "No valid target";
         bool executed; using (Credit(power.Definition.Id)) executed = power.Definition.Effect.Execute(this, power);
         if (!executed) return false;
         RecordUse(power.Definition.Id);
-        power.Charges--; power.Cooldown = Stats(power).Cooldown; power.ChargeTimer = 0f;
-        Energy -= power.Definition.ResourceCost; Message = power.Definition.DisplayName + " activated";
+        power.Charges--; power.Cooldown = Stats(power).Cooldown*Mathf.Clamp(power.ActivationCooldownMultiplier,.25f,4); power.ActivationCooldownMultiplier=1; power.ChargeTimer = 0f;
+        Energy -= EnergyCost(power); Message = power.Definition.DisplayName + " activated";
         Activated?.Invoke(power.Definition);
+        WorldLightingDirector.Instance?.FlashPower(power.Definition.Light,AimOrigin);
         WorldSession.Instance?.Alarm(transform.position);
         return true;
     }
@@ -192,7 +267,7 @@ public sealed class PowerUser : MonoBehaviour
         if (Channeling == power) return true;
         if (!(power.Definition.Effect is ChanneledEffect)) { Message = "Channel effect missing"; return false; }
         // Energy is drained while held; ResourceCost is only the minimum needed to start. No charge is spent.
-        if (Energy < power.Definition.ResourceCost) { Message = "Blocked: energy"; return false; }
+        if (Energy < EnergyCost(power)) { Message = "Blocked: energy"; return false; }
         EndChannel();
         bool executed; using (Credit(power.Definition.Id)) executed = power.Definition.Effect.Execute(this, power);
         if (!executed) return false;
@@ -208,9 +283,9 @@ public sealed class PowerUser : MonoBehaviour
     {
         if (Channeling == null) return;
         var power = Channeling;
-        if (!held || Selected != power || !IsEquipped(power.Definition) || (SynergyRunner != null && SynergyRunner.Busy)) { EndChannel(); return; }
+        if (OffensiveActionsBlocked || !held || Selected != power || !IsEquipped(power.Definition) || (SynergyRunner != null && SynergyRunner.Busy)) { EndChannel(); return; }
         if (dt <= 0f) return;   // paused / hit-pause frame: nothing drains, nothing ticks
-        float cost = power.Definition.DrainPerSecond * dt;
+        float cost = ChannelDrain(power) * dt;
         if (Energy < cost) { Message = "Blocked: energy"; EndChannel(); return; }
         Energy -= cost;
         using (Credit(power.Definition.Id)) ((ChanneledEffect)power.Definition.Effect).Sustain(this, power, dt);
@@ -234,16 +309,20 @@ public sealed class PowerUser : MonoBehaviour
     {
         Release(false); HeldBody = body; heldPower = power; heldGravity = body.useGravity; body.useGravity = false;
         heldUntil = Time.time + Stats(power).Duration;
+        if(TelekinesisVisual==null)TelekinesisVisual=gameObject.AddComponent<TelekinesisPresentation>();
+        TelekinesisVisual.Grab(body,power.Definition.PaletteColor);
     }
     public void Release(bool hurl)
     {
         if (HeldBody == null) return;
         HeldBody.useGravity = heldGravity;
-        if (hurl)
+        if (hurl && !OffensiveActionsBlocked)
         {
             ((TelekinesisEffect)heldPower.Definition.Effect).Throw(this, heldPower, HeldBody);
+            TelekinesisVisual?.Throw(HeldBody);
             Message = "Thrown";
         }
+        else TelekinesisVisual?.Release();
         HeldBody = null; heldPower = null;
     }
     void FixedUpdate()
@@ -254,7 +333,7 @@ public sealed class PowerUser : MonoBehaviour
         Vector3 target = AimOrigin + AimDirection * d.HoldDistance;
         HeldBody.AddForce((target - HeldBody.position) * d.HoldSpring - HeldBody.linearVelocity * d.HoldDamping, ForceMode.Acceleration);
     }
-    void OnDisable() { Release(false); EndChannel(); }
+    void OnDisable() { Phase?.End(); Release(false); EndChannel(); }
     void OnDestroy() { if (Progression != null) Progression.Changed -= Refresh; }
 }
 /// One NPC hit caused by the player (see PowerUser.Hit). Credit = power id, "melee", "synergy:<id>" or null (uncredited).
@@ -277,9 +356,20 @@ public sealed class ThrownProp : MonoBehaviour
     void OnCollisionEnter(Collision other)
     {
         if (spent || Time.time > expiry || owner == null || other.transform.root == owner.transform) return;
+        // Presentation follows the actual thrown Rigidbody and its first real contact, including walls and ground.
+        if(other.contactCount>0)owner.TelekinesisVisual?.Impact(GetComponent<Rigidbody>(),other.GetContact(0).point);
         var npc = other.collider.GetComponentInParent<CityNpc>(); if (npc == null) return;
         if(npc.Dead)return;
         LastContact=other.GetContact(0).point;
+        // RUN EVOLUTION: MASS DRIVER — a heavier prop hits harder (cars and barrels reward setup).
+        int mass = RunMechanics.Stacks(RunMechanic.TelekinesisMass);
+        if (mass > 0)
+        {
+            var rb = GetComponent<Rigidbody>();
+            float weight = rb != null ? Mathf.Clamp01(rb.mass / 400f) : 0f;
+            damage *= 1f + weight * .25f * mass;
+        }
+        if(throwSettings!=null)damage=owner.RollDamage(damage);
         if(throwSettings!=null)
         {
             LastImpulse=Mathf.Min(throwSettings.MaxImpactImpulse, GetComponent<Rigidbody>().mass * other.relativeVelocity.magnitude * throwSettings.MomentumTransfer);
@@ -290,6 +380,9 @@ public sealed class ThrownProp : MonoBehaviour
             FeelDirector.Impact(LastContact,LastImpulse,damage,1);
         }
         LastDamage=damage;using(owner.Credit(credit))npc.Damage(damage, owner); spent = true;
+        // RUN EVOLUTION: IMPACT WAVE — the throw's first contact releases a small blast around the impact.
+        if (RunMechanics.Has(RunMechanic.TelekinesisBlast))
+            using (owner.Credit(credit)) CombatImpact.Blast(owner, LastContact, 3f, 700f, damage * .5f, .45f);
     }
     static System.Collections.IEnumerator LaunchAfterContact(CityNpc npc,Vector3 impulse,Collider[] projectileColliders,float separation)
     {

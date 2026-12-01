@@ -51,9 +51,11 @@ public sealed class WorldProfileRunner : MonoBehaviour
     }
 
     CityArtSettings art; StaticGeometryMode restoreStatic; bool staticOverride;
+    CityLayout routeLayout; bool restoreRoutes, routesOverride;
     void Finish(int code)
     {
         if (staticOverride) art.StaticGeometry = restoreStatic;
+        if (routesOverride) routeLayout.Routes.Enabled = restoreRoutes;
         File.WriteAllLines(Path.Combine(Folder, "results.txt"), lines);
         Finished(code);
     }
@@ -77,7 +79,7 @@ public sealed class WorldProfileRunner : MonoBehaviour
     }
     static string LoadAverage() => Shell("/usr/sbin/sysctl", "-n vm.loadavg");
     /// Unity batch-mode processes on the machine (this one included). >1 means another agent's Unity is running.
-    static int BatchUnities() { string s = Shell("/usr/bin/pgrep", "-f \"^/Applications/Unity.*/MacOS/Unity -batchmode\""); return s.StartsWith("unavailable") ? -1 : s.Split('\n').Count(l => l.Trim().Length > 0); }
+    static int BatchUnities() { string s = Shell("/usr/bin/pgrep", "-af \"^/Applications/Unity.*/MacOS/Unity -batchmode\""); return s.StartsWith("unavailable") ? -1 : s.Split('\n').Count(l => l.Trim().Length > 0); }
 
     IEnumerator Run()
     {
@@ -85,6 +87,10 @@ public sealed class WorldProfileRunner : MonoBehaviour
         art = Resources.Load<CityArtSettings>("CityArtSettings"); restoreStatic = art.StaticGeometry;
         if (int.TryParse(Arg("-worldStatic"), out int forced)) { staticOverride = true; art.StaticGeometry = (StaticGeometryMode)forced; }
         Log($"STATIC GEOMETRY MODE {art.StaticGeometry}{(staticOverride ? " (command-line override for this run only; asset restored at exit)" : "")}");
+        // Phase 8 CONTROL: -worldRoutesOff runs the same build with CityLayout.Routes.Enabled=false (old wander) for this run only.
+        routeLayout = Resources.Load<CityLayout>("CityLayout"); restoreRoutes = routeLayout.Routes.Enabled;
+        if (Array.IndexOf(Environment.GetCommandLineArgs(), "-worldRoutesOff") >= 0) { routesOverride = true; routeLayout.Routes.Enabled = false; }
+        Log($"ROUTES enabled={routeLayout.Routes.Enabled}{(routesOverride ? " (command-line CONTROL override for this run only; asset restored at exit)" : "")}");
         var mode = Resources.Load<GameModeDefinition>("Modes/free-play");
         Log($"ENV runTag={runTag} commit={Arg("-worldCommit") ?? "?"} GPU={SystemInfo.graphicsDeviceName} CPU={SystemInfo.processorType} quality='{QualitySettings.names[QualitySettings.GetQualityLevel()]}' shadows={QualitySettings.shadows} shadowDistance={QualitySettings.shadowDistance} load={LoadAverage()} batchUnities={BatchUnities()}");
         Log($"SCENARIO mode={mode.Id} civilians={mode.Civilians} spawnPolice={mode.SpawnPolice}; Heat topped to 3 before every sample; seed={Resources.Load<GameTuning>("GameTuning").City.Seed}");
@@ -225,6 +231,8 @@ public sealed class WorldProfileRunner : MonoBehaviour
         var cc = W.Hero.GetComponent<CharacterController>(); cc.enabled = false; W.Hero.transform.position = at; cc.enabled = true;
         var follow = Camera.main.GetComponent<ThirdPersonCamera>(); follow.enabled = true; follow.SetLook(yaw, pitch);
         Populate();
+        if (view == "street" && Array.IndexOf(Environment.GetCommandLineArgs(), "-worldActive") >= 0)
+        { W.Hero.ResetMotion(); W.Hero.enabled = true; }
         yield return new WaitForSeconds(1.5f);
         Log($"VIEW {view}: hero at {at} ({where}); camera {Camera.main.transform.position} fwd {Camera.main.transform.forward}");
     }
@@ -262,6 +270,8 @@ public sealed class WorldProfileRunner : MonoBehaviour
                 .Select(x => (x.Name, new ProfilerRecorder(x.h, 1, ProfilerRecorderOptions.Default), 0.0)).ToList();
             foreach (var x in recs) x.Rec.Start();
         }
+        using var gc = ProfilerRecorder.StartNew(ProfilerCategory.Memory, "GC Allocated In Frame", 1);
+        long allocated = 0;
         var times = new List<double>(); var draws = new List<int>(); var batches = new List<int>(); var pass = new List<int>();
         var stat = new List<int>(); var statB = new List<int>(); var inst = new List<int>(); var instB = new List<int>(); var dyn = new List<int>();
         var tris = new List<long>(); var sums = new double[recs?.Count ?? 0]; int frames = 0;
@@ -270,6 +280,7 @@ public sealed class WorldProfileRunner : MonoBehaviour
         {
             cam.Render();
             yield return null;
+            allocated += gc.LastValue;
             double now = watch.Elapsed.TotalSeconds; times.Add((now - prior) * 1000); prior = now;
             draws.Add(UnityStats.drawCalls); batches.Add(UnityStats.staticBatches + UnityStats.dynamicBatches + UnityStats.instancedBatches); pass.Add(UnityStats.setPassCalls);
             stat.Add(UnityStats.staticBatchedDrawCalls); statB.Add(UnityStats.staticBatches); inst.Add(UnityStats.instancedBatchedDrawCalls); instB.Add(UnityStats.instancedBatches);
@@ -286,6 +297,7 @@ public sealed class WorldProfileRunner : MonoBehaviour
         Log($"MEASURED {view} {(profiled ? "PROFILED (recorders attached; FPS not used)" : "r" + round)} attempt{attempt}: FPS={fps:F2} mean={times.Average():F2}ms p95={sorted[(int)(sorted.Count * .95f)]:F2}ms frames={times.Count} " +
             $"drawCalls={Median(draws)} batches={Median(batches)} setPass={Median(pass)} staticBatchedDraws={Median(stat)} staticBatches={Median(statB)} instancedDraws={Median(inst)} instancedBatches={Median(instB)} dynamicBatchedDraws={Median(dyn)} tris={Median(tris)} " +
             $"visibleRenderers={visible} npcs={W.Npcs.Count(n => n != null && !n.Dead)} heat={W.Heat:F2} {lod} batchUnities before/after={othersBefore}/{othersAfter}{(othersBefore > 1 || othersAfter > 1 ? " CONTAMINATED" : "")}");
+        Log($"ALLOC {view}: whole-frame GC {allocated / Math.Max(1, times.Count)} bytes/frame; recorderValid={gc.Valid}; activeHero={W.Hero.enabled}. Includes Editor, NPCs and diagnostic sampling, not isolated movement allocations.");
         if (recs != null)
         {
             for (int i = 0; i < recs.Count; i++) { Log($"PROFILE {view} {recs[i].Name}: {sums[i] / Math.Max(1, frames) / 1e6:F3} ms/frame"); recs[i].Rec.Dispose(); }

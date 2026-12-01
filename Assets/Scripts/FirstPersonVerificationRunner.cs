@@ -44,11 +44,13 @@ public sealed class FirstPersonVerificationRunner : MonoBehaviour
         {if(Time.realtimeSinceStartup>until)throw new Exception("Scene timeout");yield return null;}
         yield return null;yield return null;
     }
-    void Equip(string a,string b)
+    void Equip(string a,string b,string secondary=null)
     {
         var p=FindAnyObjectByType<ModeScreens>().Profile;p.Data.Points=20;
-        foreach(string id in new[]{a,b})if(!p.Owns(Power(id)))Check(p.Buy(Power(id)),"Unlock "+id+" through progression.");
-        Check(p.SetLoadout(Resources.Load<ForgeCatalog>("ForgeCatalog").Heroes[0],Power(a),Power(b),CityColor.Blue,CityColor.Cyan),"Equip "+a+" / "+b+" through saved loadout.");
+        foreach(string id in new[]{a,b,secondary})if(id!=null&&!p.Owns(Power(id)))Check(p.Buy(Power(id)),"Unlock "+id+" through progression.");
+        var utility=secondary!=null?Power(secondary):p.EquippedSecondary;
+        Check(p.SetLoadout(Resources.Load<ForgeCatalog>("ForgeCatalog").Heroes[0],Power(a),Power(b),utility,CityColor.Blue,CityColor.Cyan),
+            "Equip "+a+" / "+b+" with "+utility.Id+" secondary through saved loadout.");
     }
     void Place(Vector3 at)
     {var cc=W.Hero.GetComponent<CharacterController>();cc.enabled=false;W.Hero.transform.position=at;cc.enabled=true;W.Hero.ResetMotion();Physics.SyncTransforms();}
@@ -63,7 +65,9 @@ public sealed class FirstPersonVerificationRunner : MonoBehaviour
         if(Reload)
         {
             Check(profile.Data.FirstPerson,"SECOND PROCESS restores first-person preference in existing save.");
-            Check(profile.Data.Loadout.PowerA=="flight"&&profile.Data.Loadout.PowerB=="strength"&&profile.Data.Level>=1,"Existing loadout/progression preserved.");
+            Check(profile.Data.Loadout.PowerA=="fire"&&profile.Data.Loadout.PowerB=="combat-morphing"&&
+                profile.Data.Loadout.SecondaryPower=="phase-shift"&&profile.Data.Level>=1,
+                "Existing two attacks and progression preserved; retired Flight repairs to Phase Shift.");
             var fresh=new GameObject("Fresh control").AddComponent<PlayerProgression>();
             fresh.Initialize(Resources.Load<GameTuning>("GameTuning").Progression,Resources.LoadAll<PowerDefinition>("Powers"),Path.GetFullPath(Folder+"fresh-"+Guid.NewGuid()+".json"));
             Check(!fresh.Data.FirstPerson,"Fresh save CONTROL defaults to third-person.");
@@ -98,7 +102,9 @@ public sealed class FirstPersonVerificationRunner : MonoBehaviour
             GameFlow.Instance.Home();yield return Scene(GameFlow.HomeScene);
             Check(FindAnyObjectByType<ModeScreens>().Profile.Data.FirstPerson,"Mode -> Home retains preference.");
         }
-        Equip("flight","strength");GameFlow.Instance.Select(Resources.Load<GameModeDefinition>("Modes/hero"));yield return Scene(GameFlow.CityScene);
+        using(var legacyFlight=new LegacyFlightVerificationScope())
+        {
+        Equip("fire","combat-morphing","flight");GameFlow.Instance.Select(Resources.Load<GameModeDefinition>("Modes/hero"));yield return Scene(GameFlow.CityScene);
         Check(Rig.FirstPerson,"Hero reload starts in saved view.");W.Hero.enabled=false;Place(new Vector3(0,153,0));Rig.SetLook(0,0);
         for(int i=0;i<50;i++){W.Hero.MoveAbility(Vector3.zero,true);yield return null;}
         Check(Rig.FlightFov<.1f,"Hover CONTROL has no forward-flight FOV increase.");
@@ -109,6 +115,7 @@ public sealed class FirstPersonVerificationRunner : MonoBehaviour
         Rig.KickFov(3,.16f);yield return null;Check(Cam.fieldOfView>70,"Synergy FOV adds to flight instead of fighting it.");
         float until=Time.time+1.5f;while(Time.time<until){W.Hero.MoveAbility(Vector3.zero,false);yield return null;}
         Check(Mathf.Abs(Cam.fieldOfView-65)<.1f,"Non-flight recovery restores baseline FOV after flight/kick.");
+        }
         yield return Performance();
         if(!Rig.FirstPerson)Rig.ToggleView();W.Progression.Save();
         Log("LIMIT: gameplay/UI/collision entry points and actual rendered frames tested; no hardware B-key injection, human feel or standalone FPS claim.");
@@ -152,7 +159,7 @@ public sealed class FirstPersonVerificationRunner : MonoBehaviour
         var right=Box("Tight right wall",new Vector3(.72f,151,0),new Vector3(.2f,2,4),CityColor.UiPurple);
         var ceiling=Box("Low ceiling",new Vector3(0,152,0),new Vector3(2,.2f,4),CityColor.Cream);
         Physics.SyncTransforms();yield return null;
-        foreach(float angle in new[]{-85f,0,85})
+        foreach(float angle in new[]{W.Tuning.Camera.FirstPersonMinimumPitch,-85f,0,W.Tuning.Camera.FirstPersonMaximumPitch})
         {
             Rig.SetLook(35,angle);yield return null;yield return null;
             Check(!Physics.OverlapSphere(Cam.transform.position,.15f,~0,QueryTriggerInteraction.Ignore).Any(c=>c.transform.root!=W.Hero.transform),"Tight corner eye volume clear at pitch "+angle);
@@ -188,7 +195,7 @@ public sealed class FirstPersonVerificationRunner : MonoBehaviour
     IEnumerator EyeImpulse(string label)
     {
         var f=W.Tuning.Feel;float worst=float.PositiveInfinity;string worstAt="";int samples=0,overlaps=0;float maxOffset=0;
-        foreach(float pitch in new[]{-85f,0,85})
+        foreach(float pitch in new[]{W.Tuning.Camera.FirstPersonMinimumPitch,-85f,0,W.Tuning.Camera.FirstPersonMaximumPitch})
         {
             Rig.SetLook(0,pitch);yield return null;yield return null;
             Vector3 eye=Cam.transform.position;

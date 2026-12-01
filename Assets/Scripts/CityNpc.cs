@@ -5,13 +5,38 @@ public enum NpcRole { Civilian, Cop, PursuingHero, Criminal }
 /// Hostile attack cycle: Approach (hold the ring/band, ask for a token) -> Engage (token held, closing in; melee/slam only)
 /// -> Windup (committed: stopped, shape locked, telegraph shown) -> Release (re-check the committed shape) -> Recover (cooldown).
 public enum AttackPhase { Approach, Engage, Windup, Recover }
-public sealed class CityNpc : MonoBehaviour
+/// Immutable result of the authoritative NPC damage operation. ResolvedDamage is the full attack value;
+/// HealthLost is capped by the health that remained (so a killing blow still reports its full strength).
+public readonly struct NpcDamageResult
+{
+    public readonly CityNpc Target;
+    public readonly PowerUser Attacker;
+    public readonly string SourceId;
+    public readonly string ArchetypeName;
+    public readonly NpcRole TargetRole;
+    public readonly float ResolvedDamage, HealthLost, HealthBefore, HealthAfter, MaxHealth, Time, DamageBeforeGuard, GuardAbsorbed;
+    public readonly Vector3 WorldPosition;
+    public NpcDamageResult(CityNpc target, PowerUser attacker, string sourceId, float resolvedDamage,
+        float healthBefore, float healthAfter, Vector3 worldPosition, float damageBeforeGuard = -1f)
+    {
+        Target=target; Attacker=attacker; SourceId=sourceId; ResolvedDamage=resolvedDamage;
+        ArchetypeName=target.Archetype!=null?target.Archetype.DisplayName:target.Role.ToString();
+        DamageBeforeGuard=damageBeforeGuard>=0?damageBeforeGuard:resolvedDamage;GuardAbsorbed=Mathf.Max(0,DamageBeforeGuard-resolvedDamage);
+        TargetRole=target.Role;
+        HealthBefore=healthBefore; HealthAfter=healthAfter; HealthLost=healthBefore-healthAfter;
+        MaxHealth=target.MaxHealth; WorldPosition=worldPosition; Time=UnityEngine.Time.time;
+    }
+}
+public sealed partial class CityNpc : MonoBehaviour
 {
     public NpcRole Role { get; private set; }
     /// Behaviour data (null for civilians). Role decides hostility/colour; the archetype decides movement and attack.
     public EnemyArchetype Archetype { get; private set; }
     public float Health { get; private set; }
     public float MaxHealth { get; private set; }
+    public float CurrentHealth => Health;
+    public float HealthFraction => MaxHealth > 0f ? Mathf.Clamp01(Health / MaxHealth) : 0f;
+    public bool Alive => !Dead;
     /// Chase the player at any distance (ignores DetectionRange). Set by Endless waves.
     public bool AlwaysAggro;
     float explicitDamage = -1f;
@@ -30,12 +55,25 @@ public sealed class CityNpc : MonoBehaviour
     /// shoots and a rooted melee enemy only hits what is inside its reach.
     public bool Rooted=>Time.time<rootedUntil;
     float rootedUntil;
+    float slowedUntil, slowSpeedFactor=1f;
+    public bool Slowed=>Time.time<slowedUntil;
+    public float MovementSpeedFactor=>Slowed?slowSpeedFactor:1f;
+    public void Slow(float speedFactor,float duration)
+    {
+        if(duration<=0f||Dead)return;
+        slowSpeedFactor=Slowed?Mathf.Min(slowSpeedFactor,Mathf.Clamp01(speedFactor)):Mathf.Clamp01(speedFactor);
+        slowedUntil=Mathf.Max(slowedUntil,Time.time+duration);
+    }
+    void MoveSpeed(float speed){Agent.speed=speed*MovementSpeedFactor;}
     public void Root(float duration)
     {
         if(duration<=0f||Dead)return;
+        duration*=RootResistance;   // 1 for every archetype; the miniboss (CityNpc.Boss.cs) is harder to pin down
+        DisruptGuard(Mathf.Max(duration,HasGuard?Archetype.Guard.BreakSeconds:0));
         rootedUntil=Mathf.Max(rootedUntil,Time.time+duration);
         if(Agent!=null&&Agent.enabled&&Agent.isOnNavMesh){Agent.isStopped=true;Agent.velocity=Vector3.zero;}
     }
+    public void Unroot() { rootedUntil = Time.time; }
     public bool Burning=>Time.time<burningUntil;
     float burningUntil;
     public void MarkBurn(float duration){burningUntil=Mathf.Max(burningUntil,Time.time+duration);}
@@ -43,7 +81,14 @@ public sealed class CityNpc : MonoBehaviour
     public bool Hostile => Role == NpcRole.Criminal ? world.Progression.Data.Side == PlayerSide.Hero :
         (Role == NpcRole.Cop || Role == NpcRole.PursuingHero) && world.PoliceHostileTo(this);
     public NavMeshAgent Agent { get; private set; }
+    // ---- Phase 8 routes (RouteWalker.cs): route following for civilians/police; null for criminals.
+    public RouteWalker Walker { get; private set; }
+    /// Body velocity: the far-route rail while riding, otherwise the NavMeshAgent's (presentation reads this).
+    public Vector3 Velocity => Walker!=null&&Walker.Riding ? Walker.Velocity : Agent!=null&&Agent.enabled ? Agent.velocity : Vector3.zero;
     public event System.Action<bool> Damaged;
+    /// One result for every real positive damage application. Subscribers never calculate attack damage themselves.
+    public static event System.Action<NpcDamageResult> DamageApplied;
+    public float LastImpactImpulse { get; private set; }
     /// Fired at RELEASE, whether the committed shape hits or misses (audio/presentation stay in sync with the strike).
     public event System.Action Attacked;
     /// Fired when the NPC commits: stopped, facing and shape locked, telegraph shown.
@@ -53,7 +98,7 @@ public sealed class CityNpc : MonoBehaviour
     /// Raised once a new NPC and its presentation are in the world, so listeners (audio) can track it immediately.
     public static event System.Action<CityNpc> Spawned;
     public AttackPhase Phase { get; private set; }
-    public float WindupSeconds => Archetype != null ? Archetype.WindupSeconds : 0f;
+    public float WindupSeconds => Archetype != null ? (burstIndex>0&&Evasive ? Archetype.Evasion.BurstWindup : Archetype.WindupSeconds) : 0f;
     public float WindupStartTime { get; private set; } = -1f;
     public int WindupStartFrame { get; private set; } = -1;
     public float LastReleaseTime { get; private set; } = -1f;
@@ -80,7 +125,7 @@ public sealed class CityNpc : MonoBehaviour
     EnemyRoster Roster => EnemyRoster.Current;
     public static CityNpc Spawn(WorldSession world, Vector3 position, NpcRole role) =>
         Spawn(world, position, role, role == NpcRole.Civilian || EnemyRoster.Current == null ? null : EnemyRoster.Current.For(role));
-    public static CityNpc Spawn(WorldSession world, Vector3 position, NpcRole role, EnemyArchetype archetype)
+    public static CityNpc Spawn(WorldSession world, Vector3 position, NpcRole role, EnemyArchetype archetype, float? healthMean = null, float? attackDamage = null)
     {
         var c = world.Tuning.Npcs;
         if (!NavMesh.SamplePosition(position, out var hit, c.NavSampleRadius, NavMesh.AllAreas)) return null;
@@ -90,63 +135,112 @@ public sealed class CityNpc : MonoBehaviour
         var npc = root.AddComponent<CityNpc>(); npc.world=world; npc.Role=role; npc.Archetype=archetype;
         float standard = c.CopHealth + world.Stars*c.HealthPerStar;
         npc.Health = role==NpcRole.Civilian ? c.CivilianHealth : archetype!=null ? standard*archetype.HealthMultiplier : role==NpcRole.PursuingHero ? c.HeroHealth : standard;
+        if (role != NpcRole.Civilian) npc.Health = Mathf.Max(1f, world.Rolls.Health((healthMean ?? npc.Health)*world.Difficulty.EnemyHealth, world.Tuning.CombatRanges));
         npc.MaxHealth = npc.Health;
+        if (attackDamage.HasValue) npc.explicitDamage = Mathf.Max(0f, attackDamage.Value);
         npc.Agent=root.AddComponent<NavMeshAgent>(); npc.Agent.height=c.Height*scale; npc.Agent.radius=c.Radius*scale; npc.Agent.acceleration=c.Acceleration; npc.Agent.angularSpeed=c.AngularSpeed;
         npc.Agent.stoppingDistance=c.AttackRange*.5f;
         npc.circleSign=(npc.GetEntityId().GetHashCode()&1)==0?1:-1; npc.combatSpeed=archetype!=null?archetype.MoveSpeed:c.CopSpeed;
         npc.animationTuning=HumanoidPresentation.Create(root,c.Height,null,npc).Tuning;
+        npc.Walker=RouteWalker.For(npc, world, role);   // Phase 8 routes
+        npc.InitializeTactics();
         world.Npcs.Add(npc); Spawned?.Invoke(npc); return npc;
     }
     public void Alarm(Vector3 position) { alarm=position; fleeUntil=Time.time+world.Tuning.Npcs.FleeSeconds; nextPath=0; }
     public int FreezeStartedFrame { get; private set; } = -1;
-    public void Freeze(float duration) { if(!Frozen&&duration>0)FreezeStartedFrame=Time.frameCount; frozenUntil=Mathf.Max(frozenUntil,Time.time+duration); if(duration>0f) CancelAttack(); }
-    public void Thaw() { frozenUntil=Time.time; }
-    public void Damage(float amount, PowerUser source) { Damage(amount, source, true); }
+    float iceUntil;
+    /// Frozen by ice (Ice power or any freezing synergy): the part of Frozen that shows the shared FrozenLook/frost glyph.
+    public bool IceFrozen=>Frozen&&Time.time<iceUntil;
+    /// Every freeze source goes through here, so the shared FrozenLook (palette material, held pose, pooled frost glyph)
+    /// cannot be forgotten by a new source. ice=false is ONLY for a non-ice hold with the same gameplay stop (police
+    /// suppression in crime encounters), which must not show a frost glyph.
+    public void Freeze(float duration, bool ice=true)
+    {
+        duration*=FreezeResistance;   // 1 for every archetype; the miniboss (CityNpc.Boss.cs) is harder to lock down
+        if(!Frozen&&duration>0)FreezeStartedFrame=Time.frameCount; frozenUntil=Mathf.Max(frozenUntil,Time.time+duration);
+        if(duration<=0f)return;
+        CancelAttack(); DisruptGuard(Mathf.Max(duration,HasGuard?Archetype.Guard.BreakSeconds:0));
+        if(ice&&!Dead){iceUntil=Mathf.Max(iceUntil,Time.time+duration);FrozenLook.Show(gameObject,CityColor.Cyan,()=>this!=null&&!Dead&&IceFrozen);}
+    }
+    public void Thaw() { frozenUntil=iceUntil=Time.time;GetComponent<FrozenLook>()?.Clear(); }
+    public void Damage(float amount, PowerUser source) { Damage(amount, source, true, 0f); }
     /// assault=false: a continuing tick of an effect whose first hit already counted as the assault (poison, a held beam), so
     /// it does not add Heat every tick. A kill still counts as a defeat for XP/Heat.
-    public void Damage(float amount, PowerUser source, bool assault)
+    public void Damage(float amount, PowerUser source, bool assault) { Damage(amount, source, assault, 0f); }
+    /// Impact magnitude also drives generic guard stagger. Existing callers default to the attacker's current centre.
+    public void Damage(float amount, PowerUser source, bool assault, float impactImpulse) => Damage(amount,source,assault,impactImpulse,null);
+    /// Optional hit origin supports area/indirect attacks at the shared damage boundary. Difficulty resolves once, then
+    /// defense, health, stats and the single DamageApplied event all consume the same final value.
+    public void Damage(float amount, PowerUser source, bool assault, float impactImpulse, Vector3? hitOrigin)
     {
         if (Dead || amount <= 0f) return;
+        if(source!=null)amount=source.ResolveDamage(amount);
+        float beforeGuard=amount;
+        if(HasGuard)
+        {
+            Vector3? origin=hitOrigin??(source!=null?(Vector3?)(source.transform.position+Vector3.up*world.Tuning.Movement.Height*.5f):null);
+            amount=ResolveGuardDamage(amount,origin,impactImpulse);
+        }
+        LastImpactImpulse=impactImpulse;
         float before = Health;
         Health = Mathf.Max(0f, Health-amount);
+        var body=GetComponent<Collider>();
+        Vector3 point=body!=null ? body.bounds.center : transform.position+Vector3.up;
+        var result=new NpcDamageResult(this,source,source!=null?source.Crediting:null,amount,before,Health,point,beforeGuard);
         if (source != null) source.ReportDamage(this, before - Health, Dead, assault);   // per-power stats / style / challenges (no gameplay effect)
         if (Role == NpcRole.Civilian) world.Civilians?.Harmed(this, before - Health, source, Dead);   // civilian ledger (no gameplay effect)
         if (Dead) CancelAttack(); // a killed NPC mid-windup never deals its damage
         Damaged?.Invoke(Dead);
         if(source!=null&&assault) world.OnAssault(this);
+        // Assault can turn a neutral patrol hostile. Publish the captured result after that relation is updated,
+        // so the first real hit receives feedback too, while preserving the existing gameplay event order.
+        DamageApplied?.Invoke(result);
         if (!Dead) return;
         Agent.enabled=false; GetComponent<Collider>().enabled=false;
         if(source!=null) world.OnDefeat(this); Crime?.CriminalDefeated();
+        HealthOnKill.OnEnemyDefeated(world, this, source);   // credited player kills restore health (Resources/HealthOnKill); see HealthOnKill.cs
+        // RUN XP: same single claim as the heal, so a kill can never pay twice and a new power can never pay one but not
+        // the other. Null Run (Free Play / Hero / Villain / Battle Lab) means this is a no-op.
+        if (HealthOnKill.LastClaim && world.Run != null) world.Run.ClaimKill(this);
         Destroy(gameObject,Mathf.Max(world.Tuning.Npcs.DestroyDelay,animationTuning.Death.length/animationTuning.ActionPlayback));
     }
     void Update()
     {
+        // The Pulsebreaker miniboss owns its frame completely: its own state machine, its own timings, never the archetype
+        // attack cycle and never NpcLod's reduced think rate (its telegraphed windows must land on time).
+        if (boss != null) { boss.Tick(); return; }
         if (world==null || Dead) return;
         if (NpcLod.Current!=null && !NpcLod.Current.ShouldThink(this)) return;   // far NPC between its reduced-rate AI ticks
         if (!Agent.isOnNavMesh || (world.Mode!=null&&(world.Mode.Ended||world.Mode.Paused))) { CancelAttack(); return; }
         var c=world.Tuning.Npcs;
         Agent.isStopped=Time.time<frozenUntil || world.PlayerDead;
         if (Agent.isStopped) { CancelAttack(); return; }
-        if (Rooted) { Agent.isStopped=true; Agent.velocity=Vector3.zero; }
+        if (Rooted) { CancelEvasion(); Agent.isStopped=true; Agent.velocity=Vector3.zero; }
         bool combatant=Archetype!=null && Hostile;
         if (!combatant) CancelAttack();
         if (Phase==AttackPhase.Windup) { TickWindup(); return; }
-        Agent.speed=combatant ? combatSpeed : Role==NpcRole.Civilian ? (Fleeing ? c.FleeSpeed : c.CivilianSpeed) : Role==NpcRole.PursuingHero ? c.HeroSpeed : c.CopSpeed;
-        float distance=Vector3.Distance(transform.position,world.Hero.transform.position);
+        MoveSpeed(combatant ? combatSpeed : Role==NpcRole.Civilian ? (Fleeing ? c.FleeSpeed : c.CivilianSpeed) : Role==NpcRole.PursuingHero ? c.HeroSpeed : c.CopSpeed);
+        float distance=Vector3.Distance(transform.position,CombatTargetPosition);
         bool aggro=combatant && (AlwaysAggro || distance<c.DetectionRange);
-        if (aggro) { if (TickAttack(distance, Encounter!=null)) return; }
+        // Phase 8 routes: any response (flee, hostility, combat, encounter) takes the body off its route on this tick; re-path now.
+        if (Walker!=null && Walker.Override(aggro || Fleeing || Encounter!=null || (Hostile && (AlwaysAggro || distance<c.DetectionRange)))) nextPath=0f;
+        TurnGuard(aggro);
+        if (!aggro) CancelEvasion();
+        if (aggro) { if (TickEvasion(distance)) return; if (TickAttack(distance, Encounter!=null)) return; }
         else Withdraw();
         if(Encounter!=null&&Encounter.Drive(this)) return;
+        if (Walker!=null && Walker.WalkRoute()) return;   // Phase 8 routes: ordinary movement walks a route (false = old wander)
         if (Time.time<nextPath) return;
         nextPath=Time.time+(Hostile || Fleeing ? c.RepathSeconds : c.WanderSeconds);
         if (aggro) { CombatMove(); return; }
         Vector3 destination;
-        if (Hostile && (AlwaysAggro || distance<c.DetectionRange)) destination=world.Hero.transform.position;
+        if (Hostile && (AlwaysAggro || distance<c.DetectionRange)) destination=CombatTargetPosition;
         else if (Fleeing) destination=PanicDestination(transform.position+(transform.position-alarm).normalized*c.FleeDistance);
         else
         {
             // Wander to a sidewalk near here (CityLayout.NpcLod.WanderRadius), not across the whole island.
-            if (!Agent.hasPath || Agent.remainingDistance<c.MinimumWanderDistance) wander=world.City.RandomSidewalkNear(transform.position,world.City.Layout.NpcLod.WanderRadius);
+            // Practice arenas have no generated sidewalk graph: hold position instead of querying the city layout.
+            if (!Agent.hasPath || Agent.remainingDistance<c.MinimumWanderDistance) wander=world.IsPractice ? transform.position : world.City.RandomSidewalkNear(transform.position,world.City.Layout.NpcLod.WanderRadius);
             destination=wander;
         }
         if (NavMesh.SamplePosition(destination,out var hit,c.NavSampleRadius,NavMesh.AllAreas)) Agent.SetDestination(hit.position);
@@ -159,8 +253,8 @@ public sealed class CityNpc : MonoBehaviour
         {
             if (distance<=a.TriggerDistance) { StartWindup(); return true; }
             if (Time.time>engageUntil) { tokens.Release(this); Phase=AttackPhase.Approach; nextAttack=Time.time+Roster.RetrySeconds; return false; }
-            Agent.speed=combatSpeed=a.MoveSpeed;
-            if (Time.time>=nextPath) { nextPath=Time.time+world.Tuning.Npcs.RepathSeconds; Go(world.Hero.transform.position); }
+            MoveSpeed(combatSpeed=a.MoveSpeed);
+            if (Time.time>=nextPath) { nextPath=Time.time+world.Tuning.Npcs.RepathSeconds; Go(CombatTargetPosition); }
             return true;
         }
         if (Time.time<nextAttack) { Withdraw(); return false; }
@@ -173,16 +267,17 @@ public sealed class CityNpc : MonoBehaviour
         queued=false;
         if (a.Kind==AttackKind.Ranged || distance<=a.TriggerDistance) { StartWindup(); return true; }
         Phase=AttackPhase.Engage; engageUntil=Time.time+Roster.EngageTimeoutSeconds; nextPath=Time.time+world.Tuning.Npcs.RepathSeconds;
-        Agent.speed=combatSpeed=a.MoveSpeed; Go(world.Hero.transform.position);
+        MoveSpeed(combatSpeed=a.MoveSpeed); Go(CombatTargetPosition);
         return true;
     }
     void StartWindup()
     {
-        var a=Archetype; Vector3 player=world.Hero.transform.position;
+        committedDecoy=CombatDecoy;committedAtDecoy=committedDecoy!=null;
+        var a=Archetype; Vector3 player=CombatTargetPosition;
         Vector3 facing=player-transform.position; facing.y=0f;
         facing=facing.sqrMagnitude>.0001f ? facing.normalized : transform.forward;
         Phase=AttackPhase.Windup; Windups++;
-        WindupStartTime=Time.time; WindupStartFrame=Time.frameCount; releaseAt=Time.time+a.WindupSeconds;
+        WindupStartTime=Time.time; WindupStartFrame=Time.frameCount; releaseAt=Time.time+WindupSeconds;
         Agent.isStopped=true; Agent.velocity=Vector3.zero;
         transform.rotation=Quaternion.LookRotation(facing); // facing is set once and then held; never animated
         if (Telegraph==null) Telegraph=new AttackTelegraph(transform, a.Kind==AttackKind.Ranged);
@@ -203,31 +298,41 @@ public sealed class CityNpc : MonoBehaviour
     void TickWindup()
     {
         Agent.isStopped=true;
-        if (Time.time<releaseAt) { Telegraph.Tick(Archetype.WindupSeconds>0f ? 1f-(releaseAt-Time.time)/Archetype.WindupSeconds : 1f); return; }
+        if (Time.time<releaseAt) { Telegraph.Tick(WindupSeconds>0f ? 1f-(releaseAt-Time.time)/WindupSeconds : 1f); return; }
         Release();
     }
     void Release()
     {
         var a=Archetype;
         Phase=AttackPhase.Recover; nextAttack=Time.time+a.CooldownSeconds;
-        world.AttackTokens.Release(this); queued=false; Telegraph.Hide();
+        bool followup=Evasive&&burstIndex<Mathf.Clamp(a.Evasion.BurstCount,1,3)-1&&Hostile&&!world.PlayerDead;
+        if(!followup)world.AttackTokens.Release(this); queued=false; Telegraph.Hide();
         LastReleaseTime=Time.time; LastReleaseFrame=Time.frameCount; LastMeasuredWindup=Time.time-WindupStartTime; Releases++;
         LastReleaseMargin=ShapeMargin(); LastReleaseHit=LastReleaseMargin<=0f;
         Attacked?.Invoke();
         if (LastReleaseHit)
         {
             Hits++;
-            float before=world.Health; world.DamagePlayer(ContactDamage);
+            if(committedAtDecoy){if(committedDecoy!=null&&committedDecoy.Alive)committedDecoy.Hit(ContactDamage);}
+            else {
+            float before=world.Health;
+            if(world.Powers?.Shield?.Up==true&&!world.Powers.OffensiveActionsBlocked)
+                world.Powers.Shield.PrimeHitFrom(transform.position);
+            world.DamagePlayer(ContactDamage);
             if (world.Health<before) FeelDirector.PlayerHit(before-world.Health, transform.position);   // feel only
             float knockback=a.Knockback*(1f-Mathf.Clamp01(world.Powers!=null?world.Powers.HeroStats.KnockbackResistance:0f));   // hero archetype resistance
             if (knockback>0f && world.Health<before && !world.PlayerDead) StartCoroutine(Knockback(CommittedDirection, knockback, a.KnockbackSeconds));
+            }
         }
         Agent.isStopped=Rooted;
+        if(followup) { burstIndex++; StartWindup(); return; }
+        burstIndex=0; BeginRetreat();
     }
     /// Distance of the player's CURRENT body outside the COMMITTED shape (<= 0 means hit).
     float ShapeMargin()
     {
-        var a=Archetype; var hero=world.Hero.transform; var body=world.Hero.GetComponent<CharacterController>();
+        if(committedAtDecoy&&(committedDecoy==null||!committedDecoy.Alive))return float.PositiveInfinity;
+        var a=Archetype; var hero=committedAtDecoy?committedDecoy.transform:world.Hero.transform; var body=committedAtDecoy?null:world.Hero.GetComponent<CharacterController>();
         float radius=body!=null ? body.radius : world.Tuning.Movement.Radius;
         if (a.Kind!=AttackKind.Ranged)
         {
@@ -235,7 +340,7 @@ public sealed class CityNpc : MonoBehaviour
             if (height>a.MaxHitHeight || height<-a.MaxHitHeight) return Mathf.Max(flat.magnitude-a.Radius-radius, Mathf.Abs(height)-a.MaxHitHeight);
             return flat.magnitude-a.Radius-radius;
         }
-        float half=body!=null ? Mathf.Max(0f, body.height*.5f-radius) : 0f;
+        float half=body!=null ? Mathf.Max(0f, body.height*.5f-radius) : Mathf.Max(0,world.Tuning.Movement.Height*.5f-radius);
         Vector3 centre=body!=null ? hero.TransformPoint(body.center) : hero.position+Vector3.up*world.Tuning.Movement.Height*.5f;
         Vector3 end=CommittedPoint+CommittedDirection*a.Range;
         float along=SegmentDistance(CommittedPoint, end, centre-Vector3.up*half, centre+Vector3.up*half, out float s);
@@ -256,6 +361,8 @@ public sealed class CityNpc : MonoBehaviour
     }
     void CancelAttack()
     {
+        boss?.Abort("cancel");   // freeze / pause / session end / death / lost hostility
+        burstIndex=0; CancelEvasion();
         if (Phase!=AttackPhase.Windup && Phase!=AttackPhase.Engage) { Withdraw(); return; }
         bool windup=Phase==AttackPhase.Windup;
         Phase=AttackPhase.Approach; nextAttack=Mathf.Max(nextAttack, Time.time);
@@ -268,7 +375,7 @@ public sealed class CityNpc : MonoBehaviour
     /// otherwise circle slowly; neighbours on the same ring push each other apart by angle so they never stack.
     void CombatMove()
     {
-        var a=Archetype; var r=Roster; Vector3 player=world.Hero.transform.position;
+        var a=Archetype; var r=Roster; Vector3 player=CombatTargetPosition;
         Vector3 away=transform.position-player; away.y=0f; float d=away.magnitude;
         Vector3 bearing=d>.01f ? away/d : -transform.forward;
         bool ranged=a.Kind==AttackKind.Ranged;
@@ -276,7 +383,7 @@ public sealed class CityNpc : MonoBehaviour
         float angle=Separation(bearing, ring, ranged, player);
         bool holding=d>=ring-slack && d<=ring+slack;
         if (holding) angle+=circleSign*r.CircleLeadDegrees;
-        Agent.speed=combatSpeed=holding ? Mathf.Min(r.CircleSpeed, a.MoveSpeed) : a.MoveSpeed;
+        MoveSpeed(combatSpeed=holding ? Mathf.Min(r.CircleSpeed, a.MoveSpeed) : a.MoveSpeed);
         Go(player+Quaternion.AngleAxis(angle, Vector3.up)*bearing*ring);
     }
     float Separation(Vector3 bearing, float ring, bool ranged, Vector3 player)
@@ -302,7 +409,7 @@ public sealed class CityNpc : MonoBehaviour
     {
         if (Time.time<nextSight) return sight;
         nextSight=Time.time+world.Tuning.Npcs.RepathSeconds;
-        Vector3 from=Muzzle, to=Chest(world.Hero.transform.position)-from;
+        Vector3 from=Muzzle, to=Chest(CombatTargetPosition)-from;
         sight=!Blocked(from, to, to.magnitude);
         return sight;
     }
@@ -341,12 +448,12 @@ public sealed class CityNpc : MonoBehaviour
         }
         return ((p1+d1*s)-(p2+d2*t)).magnitude;
     }
-    void OnDisable() { CancelAttack(); }
+    void OnDisable() { CancelAttack(); Walker?.Leave(); /* Phase 8 routes */ }
     void OnDestroy() { if (world!=null) { world.AttackTokens.Release(this); world.Npcs.Remove(this); } }
     public void DirectTo(Vector3 destination,float speed)
     {
         if(Role==NpcRole.Civilian&&Fleeing)destination=PanicDestination(destination);
-        Agent.speed=speed;
+        MoveSpeed(speed);
         if(Time.time<nextPath) return;
         nextPath=Time.time+world.Tuning.Npcs.RepathSeconds;
         if(NavMesh.SamplePosition(destination,out var hit,world.Tuning.Npcs.NavSampleRadius,NavMesh.AllAreas)) Agent.SetDestination(hit.position);

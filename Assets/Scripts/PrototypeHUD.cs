@@ -50,8 +50,11 @@ public sealed class PrototypeHUD : MonoBehaviour
     {
         var w=WorldSession.Instance; if(w==null) return;
         GUI.skin.label.wordWrap=true;
+        // The run level-up modal pauses the session too, but it owns the whole screen: drawing the Esc pause menu under it
+        // would put two conflicting menus on screen. Nothing else is drawn while a card choice is open.
         if(w.Mode!=null&&w.Mode.Paused)
         {
+            if(w.Run!=null&&w.Run.UpgradeOpen) return;
             GUILayout.BeginArea(new Rect(Screen.width*.5f-220,Screen.height*.25f,440,300),GUI.skin.box);
             GUILayout.Label("PAUSED — "+w.Mode.Definition.DisplayName);
             foreach(var option in PauseOptions(w.Mode)) if(GUILayout.Button(option,GUILayout.Height(45))) ChoosePause(w.Mode,option);
@@ -70,6 +73,7 @@ public sealed class PrototypeHUD : MonoBehaviour
         var hud=w.Mode==null?ModeHud.All:w.Mode.Definition.Hud;
         GUILayout.BeginArea(new Rect(14,14,510,Mathf.Min(610,Screen.height-28)),GUI.skin.box);
         GUILayout.Label("OVERPOWERED / "+progress.Data.Side+((hud&ModeHud.Heat)!=0?"   HEAT "+new string('*',w.Stars)+new string('-',w.Tuning.Heat.MaximumStars-w.Stars):""));
+        GUILayout.Label("DIFFICULTY: "+w.Difficulty.DisplayName+"\n"+w.Difficulty.Details);
         var director=DirectorLine(w); if(!string.IsNullOrEmpty(director)) GUILayout.Label(director);
         if((hud&ModeHud.Health)!=0) GUILayout.Label($"Health {w.Health:F0}/{w.MaxHealth:F0} | Energy {p.Energy:F0}/{p.MaxEnergy:F0}");
         if((hud&ModeHud.Progression)!=0) {
@@ -79,13 +83,13 @@ public sealed class PrototypeHUD : MonoBehaviour
         if((hud&ModeHud.Powers)!=0) {
         if(p.IsEquipped(p.Flight.Definition))GUILayout.Label($"Flight {p.Flight.Fuel:F2}/{p.Stats(p.Flight).Duration:F2}s (ground recharge)");
         if(p.Forge!=null){
-            GUILayout.Label($"{p.HeroDefinition.DisplayName} / {p.EquippedA.DisplayName} + {p.EquippedB.DisplayName}");
+            GUILayout.Label($"{p.HeroDefinition.DisplayName} / attacks: {p.EquippedA.DisplayName} + {p.EquippedB.DisplayName} / secondary F: {p.EquippedSecondary?.DisplayName}");
             GUILayout.Label($"{p.Forge.SynergyKey}: {p.Synergy?.DisplayName??"No synergy"} / {p.SynergyRunner.Cooldown:F1}s — {p.SynergyRunner.Feedback}");
         }
         if(current!=null) GUILayout.Label($"{current.Definition.DisplayName} {current.Charges}/{p.Stats(current).Charges} charges | cooldown {current.Cooldown:F2}s");
         }
         GUILayout.Label(p.Message); GUILayout.Label(w.Hero.LastPunchResult); GUILayout.Label(w.Message);
-        GUILayout.Label("WASD · Shift run · Space jump/ascend · F hold flight\nLMB selected power · E punch · RMB hurricane kick · 1–5 select · Hold R interact\nQ backflip · Tab powers/upgrades · Esc pause / results / home");
+        GUILayout.Label("WASD move / wall climb · Shift run · Space jump / wall jump / Flight ascend · Left Ctrl release wall\nF secondary (hold airborne for Flight) · 1/2 select attacks · LMB use attack · E punch · RMB hurricane kick\nHold R interact · Q backflip · Tab powers/upgrades · Esc pause / results / home");
         if(p.HeldBody!=null) GUILayout.Label("Telekinesis: LMB hurl; timeout releases safely.");
         if(w.Mode==null&&progress.Data.Side==PlayerSide.Villain) GUILayout.Label($"Chaos: destroy props {w.ChaosProgress}/{w.Tuning.Crimes.ChaosTarget}");
         foreach(var line in ObjectiveLines(w)) GUILayout.Label(line);
@@ -112,9 +116,9 @@ public sealed class PrototypeHUD : MonoBehaviour
             var d=power.Definition; int tier=progress.Tier(d); var s=p.Stats(power);
             GUILayout.Label($"{p.Powers.IndexOf(power)+1}. {d.DisplayName} · {(tier<0?"LOCKED":"Tier "+tier)}");
             GUILayout.Label(d.Description);
-            GUILayout.Label($"Charges {s.Charges} · cooldown {s.Cooldown:F2}s · force {s.Force:F0} N·s\nDamage {s.Damage:F0} · duration {s.Duration:F1}s · range {s.Range:F1}m · energy {d.ResourceCost:F0}");
-            GUILayout.BeginHorizontal(); GUI.enabled=tier>=0&&p.IsEquipped(d);
-            if(GUILayout.Button("Select")) p.Select(power);
+            GUILayout.Label($"Charges {s.Charges} · cooldown {s.Cooldown:F2}s · force {s.Force:F0} N·s\nDamage {s.Damage:F0} · duration {s.Duration:F1}s · range {s.Range:F1}m · energy {p.EnergyCost(power):F1}");
+            GUILayout.BeginHorizontal(); GUI.enabled=tier>=0&&p.IsEquipped(d)&&d.Role==PowerRole.Combat;
+            if(GUILayout.Button(d.Role==PowerRole.Secondary?"F secondary":"Select")) p.Select(power);
             // Powers are owned from the start (InitiallyUnlocked data); points only buy upgrade tiers, never ownership.
             int cost=tier>=0&&tier<d.Upgrades.Length?d.Upgrades[tier].PointCost:0;
             GUI.enabled=tier>=0 && tier<d.Upgrades.Length && progress.Data.Points>=cost;

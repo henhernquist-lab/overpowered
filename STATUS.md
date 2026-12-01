@@ -1,5 +1,163 @@
 # Prototype Status
 
+## Nine-clip Mixamo integration checkpoint — 2026-10-16 (`codex/mixamo-animation-integration`)
+
+The newly supplied nine `X Bot@*.fbx` clips are integrated into the existing
+Sidekick/shared-Humanoid presentation. Source checkpoints: `1289053` (Humanoid
+import/retarget, controller states/tuning), `eae1e72` (traversal, civilian/hit
+reactions, E punch→Martelo kick and RMB Hurricane presentation), `992fc8c`
+(reaction priority and 45 actual posed Sidekick preview frames), and `3013b3e`
+(audit-helper renderer-state restoration, rerun exit 0). Evidence and full
+16-point report: `2a4aff9`. All nine clip paths, uses, durations, loop
+decisions, new states/parameter, measured root/hip samples, attack values and
+human playtest items are in `docs/mixamo-animation-integration-report.md`.
+
+Latest source `992fc8c` passed Unity Humanoid **77/0**, Jump **128/0**,
+Climbing fixture **57/0**, Climbing real city **29/0**, Melee **40/0**,
+Backflip/Hurricane **66/0**, Spline **72/0** plus separate-process Reload
+**8/0**, Combat **176/0**, and PhaseShift dense baseline **22/0**. Source
+`eae1e72` also passed Combat **176/0**, FirstPerson **211/0** plus Reload **5/0**,
+Camera **45/0**, and Mode **79/0** plus Reload **2/0**. Every cited suite exited
+0 with 0 FAIL; the sequential manifests report unchanged personal-save and
+Sidekick database hashes. Evidence: the `final-focused-20261016`,
+`final-broad-20261016`, and `broad-r1` manifests under
+`Verification/AnimationIntegration/`. The final Unity clip audit
+exited 0 and its 45 posed preview PNGs were inspected. Unity SDK source build:
+**0 warnings, 0 errors**.
+
+Preserved failed attempts: initial Jump **119 PASS/1 FAIL** (obsolete two-combat
+fixture), Climbing **19/1** (wall-release pose stayed set), three early Melee
+fixtures **0/1** each (wrong-role/unavailable loadout power). A first Humanoid
+run expected immediate Panic before the new brief Terrified onset. These are
+not counted as fresh passes; final fixtures use real ownership/equip gates,
+and movement/combat controls were not weakened.
+
+Current 18-enemy 1280×720 batch Editor fixture measured **85.60 FPS /
+11.683 ms mean**, 0 whole-frame GC B/frame over 685 frames, 1888 renderers,
+1019 meshes, 109 materials, 3739 objects, 22 particles. The pre-integration
+same-fixture sample was **73.93 FPS / 13.526 ms**, 0 B/frame over 592 frames.
+They ran in different Editor processes on different dates: this is not a
+controlled causal improvement claim. The separate Humanoid city fixture
+measured 59.46 FPS over 298 frames with 37 active animators; it is not
+comparable to the dense fixture. No standalone build or long-session memory
+profile was run.
+
+No Sidekick vendor material/database change, root-motion ownership change,
+loadout gate bypass, first-person camera attachment, or shipping mission-pool
+activation was made. The full overnight build is **not** declared finished.
+Henry still needs normal-camera in-motion judgment of flip speed, flat-wall
+climb readability/idle/sideways motion, fall and wall-drop transitions, hit
+strength, civilian Terrified timing, Martelo contact for both E and RMB, Taunt
+fit, and first-person comfort. The exact next animation task is to tune the
+specific clips/transitions that this playtest shows to be weak; a controlled
+same-host old/new benchmark is needed before attributing any FPS change.
+
+## Recovery runtime checkpoint — 2026-10-04 UTC
+
+Source tested: `748e89d` on `codex/overnight-recovery`, clean at handoff; recovered
+spline source is `7acbb82`. Unity licensing is restored: Unity 6000.6.0f1 entered
+Play Mode in the persistent recovery project. No temporary project copy was used.
+
+Fresh sequential results (no other Editor running at launch):
+- `StagedMissionVerification.Run`: **exit 1, 443 PASS, 1 FAIL**. Docks seed 1011
+  now places nodes A/B/C distinctly and solves all three destruction stages in
+  order. The suite later fails setting up Public Event Attack's ringleader timeout
+  control. Root cause: verifier `KillOthers` treats the comma-separated protected
+  group list as a single group ID and kills all three civilian crowds itself.
+  Fix and rerun pending; the mission suite is NOT green.
+- `StageFrameworkVerification.Run`: **exit 0, 108 PASS, 0 FAIL**. Includes the
+  engaged-at-30-m negative control and escape measured from last contact.
+- `SplineRouteVerification.Run` and separate-process Reload: pending completion.
+
+Evidence: `Verification/OvernightRecovery/2026-10-04/staged-missions-initial-failed.txt`
+and `stage-framework-baseline.txt`. Full local Editor logs are in the same directory
+(`staged-missions.log`, `stage-framework.log`). Unity reports legacy DOTween
+PluginImporter metadata warnings; these results are not a warning-free Editor claim.
+Vendor materials and Sidekick database unchanged. The Cartoon FX welcome screen
+updated its own importer `dontshow` flag; incidental vendor metadata is excluded
+from this checkpoint.
+
+**OVERNIGHT DECISIONS:** preserve the original failed output; repair the verifier's
+multi-group helper and add positive/negative controls without changing mission
+loss rules. Use direct sequential suite processes here: the existing gauntlet
+master keeps a parent Editor alive and creates temporary project copies, which
+conflicts with this handoff's execution constraints. Audit plan and current Phase 9
+implementation gaps: `docs/recovery-verification-plan.md`.
+
+The build remains incomplete. Shipping mission pools remain gated. Cloud/core
+integration verification, Phase 9 presentation, final regression/performance and
+human pacing/feel checks remain outstanding. No fresh FPS or visual-quality claim.
+
+## Recovery checkpoint: staged mission placement — 2026-10-03 (`codex/overnight-recovery`)
+
+**The overnight queue is still incomplete.** This checkpoint restores work lost when the temporary integration
+worktree was cleaned up. Base `0b7cbb6`; recovered spline fix `7acbb82`. The original checkout remains on
+`8bac975`, with its existing CivilianLedger and LoadoutMatrix edits untouched. This recovery branch has not been
+merged into that checkout or pushed.
+
+Recovered fixes:
+- Actor/target group spawning captures the initial list count before appending. Previously `list.Count + i`
+  advanced twice, skipping alternate points in a multi-point group.
+- Distinct staged mission points use the closest unoccupied sidewalk in the same district when their nearest
+  discrete sidewalk positions collide. CityLayout remains authoritative; ties use its seeded list order.
+  In the prior Docks seed 1011 failure, node B had 120 health, zero hits, and its blast was blocked by
+  `Mission hardpoint node-c` at 0.36 m. B and C had collapsed onto the same point. The solver retains the real
+  CombatImpact blast and now also checks node separation; no damage/occlusion rule was bypassed.
+- The LosePursuit verifier moves beyond the configured escape distance from last contact. Its old `Away(e)`
+  destination was only about 28 m away despite a 45 m escape setting.
+
+**Fresh checks:** the complete restored source compiles with the installed Unity 6000.6 .NET SDK, 0 warnings and
+0 errors; `git diff --check` passes. Evidence: `Verification/OvernightRecovery/build.txt`.
+`StagedMissionVerification.Run` could not start because the Editor has no valid license (exit 198), recorded in
+`Verification/OvernightRecovery/unity-license.txt`. The last run from September was never recovered, so the
+node-separation fix is **not yet runtime verified**. Earlier task output reported StageFramework 108 PASS before
+the node-separation change; its lost log is not treated as current evidence. Vendor materials and the Sidekick
+database were not modified in this recovery.
+
+**OVERNIGHT DECISIONS:** use the persistent sibling `op-overnight-recovery` worktree and commit each recovered
+unit; leave shipping mission pools and new visual adoption gated on the required Unity runs. Phase 9 visual
+finalization and the broad final sweep remain pending. No fresh performance claim, setup-script execution,
+player-build check, or human playtest is claimed.
+
+**Exact next task:** restore the Unity Editor license, run `StagedMissionVerification.Run` first (Docks seed 1011
+must solve nodes A/B/C in order), then `StageFrameworkVerification.Run`, `SplineRouteVerification.Run`, and a
+separate-process `SplineRouteVerification.Reload`. Record real results before proceeding to the remaining
+cloud integration gates and Phase 9 in `docs/overnight-queue.md`. Henry should later playtest seeded mission
+spacing, pedestrian crossings, and power readability in first/third person at night.
+
+
+## Recovery checkpoint: spline transfer fixes — 2026-10-03
+
+Recovered the committed integration `0b7cbb6` (including Sidekick material fix `b7cb2fe` and spline branch
+`a3b744a`) in the persistent sibling worktree `op-overnight-recovery`, branch `codex/overnight-recovery`.
+The former `/private/tmp/op-overnight-integration` files and its uncommitted evidence had been removed during
+inactivity. The source fixes below were reconstructed from this task's recorded diffs, not recovered from disk.
+
+`RouteWalker` now clears the already-applied join offset when a far rider starts a crossing, and keeps crossing
+height endpoints equal to the actual departure and destination. This addresses the previously observed visible
+jump when the NavMesh sample selected the road under an elevated route or a join offset was applied twice.
+Historical task output reported 72 PASS / 8 Reload PASS after these fixes, but those uncommitted result files
+are gone; **these are not fresh verification results for the recovered tree**.
+
+Fresh verification on October 3 is blocked: Unity 6000.6.0f1 exits 198 before loading the project with
+“No valid Unity Editor license found. Please activate your license.” Re-run `SplineRouteVerification.Run`
+and its separate-process `Reload` after licensing is restored. No new performance or screenshot claim is made.
+
+
+## Sidekick material-slot integrity — 2026-09-28 (`codex/sidekick-material-integrity`)
+
+The live humanoid, Forge preview, and first-launch intro now recolour only renderer slots that use the hero's
+`SidekickSuit.Source`. Other materials on a Sidekick prefab remain the vendor-authored materials; the mannequin
+fallback still uses shared palette materials. The suit material is still cached by `CityMaterials` per suit and colour
+pair. No vendor asset or Sidekick database was changed.
+
+On this isolated checkout, Unity Editor batch runs exited 0 with no FAIL: `SidekickVerification.Run` 102 PASS and a
+separate-process `Reload` 7 PASS; `HeroForgeVerification.Run` 137 PASS and separate-process `Reload` 3 PASS;
+`IntroTimelineVerification.Run` 15 PASS and separate-process `Reload` 2 PASS. The Unity SDK build succeeded with
+0 warnings and 0 errors. The new `Verification/Intro/full-home-intro.png` was inspected: the selected NOVA suit still
+renders against the skyline. Forge's paired FX measurements varied from the prior run, so no performance delta is
+attributed to this material-slot change. Player-build rendering and human visual/gameplay feel remain untested.
+
 ## Verification gauntlet (branch `cloud/verification-gauntlet`) — 2026-09-27, Cloud worker — NEW VERIFICATION ONLY, NO GAMEPLAY CHANGES
 
 Added a **verification gauntlet** on top of the existing suites (nothing under `Assets/Scripts/` shipping logic, no scenes,
@@ -2919,7 +3077,403 @@ Sidekick + the local L1–L3 fixes are merged on main at `f3040c7`. Codex reran 
 
 Push of main failed: `fatal: could not read Username for 'https://github.com': Device not configured`. Local commits remain intact; no credentials were changed.
 
-## CLOUD visual audit — `cloud/visual-audit` (2026-09-28, appended; CLOUD agent, NO Unity)
+## CLOUD FEEDBACK — Codex continuation experiments, 2026-09-27
+Recovered the original local-agent brief from the prior local transcript: cloud code is to be repaired by the Cloud agent, except trivial compile errors. The repairs made before recovering that constraint are preserved on **`codex/cloud-repair-experiment`**, not merged to main. Await `origin/cloud/gameplay-depth` repair commits and run a fresh complete integration sweep.
+
+Experimental controls clarify the existing feedback, but are not shipping verification:
+- Full production resource tick in disabled-controller fixtures exposed two further test assumptions: Laser net energy drain must subtract regeneration (measured 20.06/s for 32 drain - 12 regeneration); waiting its cooldown refills enough energy to pass the start gate, so the low-energy negative control must be immediate with cooldown isolated.
+- HeroStats' 1 s sample reached NOVA's energy cap; a bounded 0.4 s sample with headroom checks passed. Ice measured 5.00 for VECTOR, 7.50 for the x1.5 test hero; Brute push 2.50 m / 1.00 m.
+- Robbery cuff holds were reset by absent hardware R input in CrimeEncounter.Update. Disabling that input fixture also disables its Tick; preserve both explicitly in a test harness. Then cuff captured/ended/success all passed.
+- Rolling friction alone did not fix the car (1.4 m/1.5 s). Parking/routing on CityLayout's road centerlines rather than pedestrian sidewalks moved **9.7 m/1.5 s** and exercised genuine getaway failure, frozen bailout, cuff success, and wreck success. This is an experimental implementation hint, not approved cloud code.
+- On the experiment: Roster + Reload, Melee, HeroStats, Mission, HeroForge + Reload exit 0. SynergyAvailability still fails the exact floating-point 40x comparison at displayed 32 s vs 0.8 s; use an explicit small numerical tolerance and log precise values, preserving the scoped assertion. No broad integration sweep claimed.
+
+Main's latest user commit `49ffbed` includes the preserved vendor database, explicit FBX dependency, and queue; origin/main matched it on refresh. The command-line credential failure remains separate from that successful external push.
+
+
+## Overnight Phase 2: Built-in toon measured, runtime adoption rejected — 2026-09-27
+
+OVERNIGHT DECISION: both CityPalette toon switches remain OFF. Standard rendering, cached Sidekick suit recolouring, mannequin NPCs, vendor assets and Built-in RP are retained. Unity Toon Shader 0.15.1-preview installed through Package Manager Client.Add; optional setup/configuration retained. Corrected Built-in keyword fixed the initially pink images; rendered magenta guard added. Forge before/after captures inspected: outlines obscure suit detail, so no improvement is claimed.
+
+Dense Downtown 1280x720 Ultra, VECTOR optimized body, 24 civilians + five police, same gameplay camera: clean Standard round-2 sample 86.42 FPS / 266 draws / opaque 1.25ms; hero-only toon round-2 83.28 FPS / 272 draws / 1.34ms (-3.63% FPS); city+hero toon round-1 80.62 FPS / 716 draws / 2.28ms. Cross-round FPS is not a paired mean. The three-round run was stopped during its round-2 retry after sustained background CPU contamination; raw clean and contaminated attempts remain, and no full-profile pass is claimed. Draw-call increase and preview loss justify rejecting adoption. Future hygiene waits bounded to two minutes.
+
+Evidence and reproducible setup: docs/toon-evaluation.md and Verification/Toon. Historical evidence restored rather than replaced. Corrected Toon and restored-Standard HeroForge Run both exit 0; final restored Standard Unity compile and SDK compile pass (SDK 0 warnings, 0 errors). Checks:
+
+- checks/Sidekick/results.txt: 101 PASS, 0 FAIL
+- checks/Sidekick/reload.txt: 8 PASS, 0 FAIL
+- checks/Art/results.txt: 31 PASS, 0 FAIL
+- checks/Humanoid/results.txt: 54 PASS, 0 FAIL
+- checks/FirstPersonVerification.Run.txt: 207 PASS, 0 FAIL
+- checks/FirstPersonVerification.Reload.txt: 5 PASS, 0 FAIL
+- forge-toon/results.txt: 131 PASS, 0 FAIL
+- forge-standard/results.txt: 131 PASS, 0 FAIL
+
+Limits: editor throughput only, no player-build shader-inclusion/performance test and no human feel review. Cloud feature repairs remain isolated; Phase 3 is next.
+
+## Overnight Phase 3: authored rigs, HUD tweens and bounded Cartoon impacts — 2026-09-27
+
+OVERNIGHT DECISIONS: SharedHumanoid.controller and the existing combat/first-person camera remain authoritative. Owned rigged prefabs add restrained head awareness and two-hand telekinesis IK. Flight/actions/death/first person yield or suppress weights; far NPCs disable the graph. Sidekick NPCs remain OFF. Vendor prefabs/database unchanged. DOTween drives unscaled HUD banner slide/fade only. Four pooled Cartoon ground-hit slots add heavy impacts; original debris remains, vendor scripts/lights disabled, burst interval 180ms.
+
+PresentationSetup.Configure ran and repeated with every Resources file byte-identical. Unity and SDK compilation pass (SDK zero warnings/errors). Native animation stream binding initially failed because constraints were outside avatarRoot; fixed and native exceptions now fail verification. First-person/cleanup test fixture mistakes fixed separately. No unresolved runtime failure concealed. See docs/presentation-packages.md; current evidence in Verification/Presentation without replacing historical evidence.
+
+Final Humanoid: VECTOR/TITAN/NOVA 69 PASS each. BackflipHurricane: all three 64 each. Sidekick Run 102 / Reload 7. FirstPerson Run 207 / Reload 5. HUD Run 316; HUD2 Run 484 / Reload 31; HUD3 Run 562 / Reload 11. Feel initial run 142; final live-capture run 143. All exit 0, 0 FAIL. The initial driver omitted bracket-prefixed HUD/Feel output; counts above come from the actual logs, not its zero-count extraction bug.
+
+Combined effects stress at 1920x1080: ON mean 308.4 FPS vs OFF 340.4 (-9.4%, +0.30ms/frame); draws ON 233–234 vs OFF 225–226. Peak Cartoon slots 4; materials 91→91; ParticleSystems 22→22. Editor measurement compares Cartoon plus existing debris against both OFF; no isolated rig/Cartoon A/B or player-build benchmark. Human look/feel and NPC dense-scene rig overhead remain untested.
+
+Final live-capture Feel rerun: 143 PASS, 0 FAIL. ON 317.4/321.9 FPS vs OFF 341.0/337.2; means 319.7 vs 339.1 (-5.7%, +0.18ms/frame). Same pool/draw bounds. Both runs retained; throughput variability is not an isolated effect-cost result. Live heavy-impact capture inspected: an amber impact flash supplements the existing cube debris.
+
+
+## CLOUD FEEDBACK — local integration #2 of `cloud/gameplay-depth` (2026-09-27, local agent, Unity 6000.6.0f1 macOS Intel)
+
+**Integrated state.** Branch `codex/cloud-integration-2` in an isolated worktree. HEAD is `05fa5e8`. It contains:
+- `cf1b1f1`: Codex's merge of cloud `bfa59fa`.
+- `e442cbf`: merge of local main `87bb280` (Phase 3 presentation).
+- `acdb5a3`: RosterSetup and MissionSetup output.
+- `05fa5e8`: the five original power assets re-serialized with the new `Activation`/`DrainPerSecond` fields at their defaults (MenuPresentationSetup; no value changed).
+
+`git fetch` confirmed that `origin/cloud/gameplay-depth` is still `bfa59fa` with nothing new, and local main `87bb280` is already an ancestor of the branch. No further merge was needed.
+
+**Compile and setup: all clean.**
+- The dotnet gate (`--no-incremental`) reported 0 warnings and 0 errors.
+- The Unity batch compile exited 0, with 0 CS errors and 0 CS warnings. The analyzer warnings were:
+  - UAC0005 at `AudioSetup.cs:46` (already existed);
+  - UAC1001 at `HumanoidPresentation.cs:37` (already existed);
+  - **new:** UAC1001 at `RobberyScenario.cs:238`. `GetawayCar.Car` is not serializable. This is harmless, but mark it `[System.NonSerialized]` if you touch the file.
+- Setup is idempotent. Re-running `RosterSetup.Batch` and then `MissionSetup.Batch` over the generated assets left all 2724 files under `Assets/`, `ProjectSettings/` and `Packages/` byte-identical, and `git status` was unchanged.
+- The shipping catalog is **exactly** Sonic Slam, Thermal Shock, Solar Flare, Void Grasp and Eclipse Beam:
+  - `ForgeCatalog.asset` holds those 5 GUIDs, and `Forge/Synergies` and `Forge/Effects` hold only those 5 assets;
+  - SynergyAvailability and HeroForge both PASS "Shipping catalog is EXACTLY the five capped synergies";
+  - HeroForge PASSes "Exactly five unordered pairs resolve a synergy";
+  - `lightning.asset` has `Cooldown: 0.75`.
+- `MissionSetup.BatchUseInModes` was **not** run, because the Mission gate is red.
+
+**Result: NOT ready to merge.** There is one cloud failure, the Mission robbery parked-car CONTROL. All other cloud suites and all core regressions are green. The two local-only issues are listed separately below.
+
+### Failures to fix on the cloud branch
+
+1. **Mission: the parked getaway cars are shoved before they depart.** Classification: cloud **logic bug** (car placement). The test is correct, it is not a flake, and it is not a local merge interaction.
+   - `MissionVerification.Run`: exit 1, 11 PASS. Codex hit the same failure earlier on this branch.
+   - Verbatim: `FAIL System.Exception: CONTROL: a car does not move before the mission says depart.`
+   - The check is at `MissionVerificationRunner.cs:70`. The cause is at `RobberyScenario.cs:61`: `Vector3 park = e.World.City.NearestSidewalk(e.Site + dir * d.CarDistance);`
+   - **Evidence.** I ran with temporary logging only (reverted): the car state every FixedUpdate, its contacts, and an OverlapBox of its collider at spawn.
+     - **Overlap at spawn, in the same frame:** each 1.8 × 1.5 × 4 m car is spawned inside two things:
+       - an ambient `Civilian` capsule, a root `CapsuleCollider` with no Rigidbody (`CityNpc.cs:90`). It stands on the exact sidewalk waypoint:
+         - car 0 park (36.50, 0.12, 40.50), civilian centre (36.50, 1.18, 40.33);
+         - car 1 park (19.50, 0.12, 23.50), civilian (19.50, 1.18, 23.50).
+       - a dynamic 80 kg `City Lamp`, a seeded CityArt prop at block corners (`CityArtSettings.cs:110`):
+         - (37.54, 41.63) for car 0;
+         - (18.39, 22.49) for car 1.
+     - **First-step contacts (car 0):** `ENTER Civilian |J|=618.6`, `ENTER City Lamp |J|=787.4`.
+     - **Car 1** moves exactly 0.200 m per 0.02 s step for 6 steps. That is PhysX depenetration at `m_DefaultMaxDepenetrationVelocity: 10`. The total, 1.237 m, is the car's half-width 0.9 plus the capsule radius 0.35.
+     - **Car 0** depenetrates about 1.17 m within 0.14 s. The walking civilian (a static collider that moves with no mass limit) then keeps shoving it, with `STAY |J|` 200–550 per step.
+     - **At the check:** car 0 had moved **4.068 m** and car 1 **1.198 m**, against a 0.3 m tolerance. The robbers were never closer than 9.8 m, and the hero was 150 m up.
+   - **Why sidewalk waypoints are the wrong place to park:**
+     - `WorldSession.cs:48` spawns ambient civilians at `city.Sidewalks[i]`.
+     - `CityNpc.cs:147` wanders them between `RandomSidewalkNear` waypoints.
+     - Lamps sit at the block corners next to those waypoints.
+     - Any car parked on a sidewalk waypoint can therefore intersect a pedestrian or a lamp. This is a real gameplay bug, not only a test artefact: parked cars get launched or pushed around.
+   - **Not local:** main's presentation merge (`cf1b1f1..e442cbf`) changes nothing in `CityNpc`, `CityArt`, `CityDistrict`, `CityLayout`, `WorldSession` or the physics project settings. Its `GameTuning` diff adds only the `Feel.Cartoon*` fields and reorders `HeroThreshold`.
+   - **Everything after the CONTROL passes.** With the CONTROL downgraded to a log line in the diagnostic run, all **95** other Mission checks passed:
+     - the drive: 16.39 m straight, 16.50 m along the route in 1.5 s;
+     - the "getaway car got away" fail reason, distinct from "on foot";
+     - Ice stall and bail-out, with the unfrozen-cuff CONTROL refused;
+     - the cuff: `Captured=True, Finished=True, Result=SUCCESS`;
+     - wrecking the car (SUCCESS), the light-hit CONTROL, and the 1350 N·s ram;
+     - Hostage, Building fire and Vault heist.
+   - **Smallest hint:** park on the road, not on a pedestrian waypoint. The experiment below was temporary, reverted and not committed. The "Codex continuation experiments" note in STATUS had already suggested routing on road centrelines.
+     - I replaced `NearestSidewalk` with the nearest point on a `City.Plan.Dashes` road centreline at y = 0, and changed nothing else.
+     - There were no overlaps at spawn, both cars moved **0.000 m** in the 1 s window, and the car departed on a 2-corner NavMesh route and drove 16.43 m in 1.5 s. All 95 checks passed plus the CONTROL.
+     - Add a clearance check too: `Physics.OverlapBox` over the car's `BoxCollider` extents, ignoring the ground chunks. Step along the curb lane if it is blocked, so that a stray pedestrian or a city car can never be inside a spawned car.
+
+### Local issues seen in this sweep (handled by the local agent; listed for transparency, not cloud work)
+- **Humanoid harness catches an Editor-internal exception.** `HumanoidVerification.Run` failed 3 of 3 runs with exit 1 and 0 PASS: `[HUMANOID VERIFY] FAIL System.Exception: Runtime error: ArgumentOutOfRangeException: Index was out of range.`
+  - The exception is the Editor's own "Start Indexing on Editor startup", `UnityEditor.Search.SearchDatabase.cs:351`. It appears in 32 of 36 logs of any run on this Library.
+  - `HumanoidVerificationRunner.cs:19-21` observes every `LogType.Exception` globally, so it fails whenever the Editor's startup delayCall lands after the runner's Awake.
+  - With a temporary filter that ignores `UnityEditor.Search.` exceptions (exactly one was ignored per run; the filter is reverted), the default run passed 68, and VECTOR, TITAN and NOVA each passed 69, the same as main's Phase 3. This needs a local harness fix.
+- **Feel timing flake.** The first `FeelVerification.Run` exited 1 after 40 PASS: `[FEEL] FAIL System.Exception: Breaking the crate added Heat (Hero side: destruction = Heat, no XP) -> the HUD Heat flash tween started ('+0.35') while still inside the pause.`
+  - The probe logged `frames 0, timeScale 1`: the 0.06 s real-time hit pause had already ended before the check, with a load average of 5–9.
+  - Two reruns both exited 0 with **143 PASS**, the same as main.
+  - This is a local test timing sensitivity in `FeelVerificationRunner.cs:179`.
+- **HUD Phase 2 count.** HUD Phase 2 reported 483 PASS against main's 484. The difference is one conditional check, "composite contains hud-prompt", in the `objective-waypoint-offscreen` capture: no tutorial prompt was on screen at that moment. The other 483 lines are identical, and there is no FAIL.
+
+### Suites run on `acdb5a3` (identical sources to `05fa5e8`), one Unity process at a time
+PASS counts include the `[TAG] PASS` lines.
+
+| Suite | Exit | PASS | Note |
+|---|---|---|---|
+| RosterVerification.Run / Reload | 0 / 0 | 194 / 3 | |
+| MeleeVerification.Run | 0 | 43 | |
+| HeroStatsVerification.Run | 0 | 90 | |
+| **MissionVerification.Run** | **1** | **11** | **cloud item 1** (95 pass with the CONTROL logged only) |
+| SynergyAvailabilityVerification.Run / Reload | 0 / 0 | 39 / 9 | scoped 40× rule passes (Lightning 0.75 s × 40 = Thermal Shock 30 s) |
+| HeroForgeVerification.Run / Reload | 0 / 0 | 107 / 3 | exactly 5 synergies |
+| PowerPayoffVerification.Run | 0 | 89 | |
+| ModeVerification.Run / Reload | 0 / 0 | 79 / 2 | |
+| ModeExpansionVerification.Run / Reload | 0 / 0 | 111 / 10 | |
+| CombatVerification.Run | 0 | 170 | |
+| CameraVerification.Verify | 0 | 45 | |
+| FirstPersonVerification.Run / Reload | 0 / 0 | 207 / 5 | |
+| HudVerification.Run (P1) | 0 | 316 | |
+| HudPhase2Verification.Run / Reload | 0 / 0 | 483 / 31 | see the HUD Phase 2 local note |
+| HudPhase3Verification.Run / Reload | 0 / 0 | 562 / 11 | |
+| CityVerification.Run / Reload | 0 / 0 | 54 / 5 | |
+| HumanoidVerification.Run | 1 (×3) | 0 | local harness issue; 68 default, 69 each for vector, titan and nova with the Editor-Search filter |
+| FeelVerification.Run | 1, then 0, 0 | 40, then 143, 143 | local timing flake |
+| IceVerification.After | 0 | 34 | |
+| AudioVerification.Run / Reload | 0 / 0 | 128 / 50 | |
+| WorldVerification.Run / Reload | 0 / 0 | 57 / 3 | |
+| MenuPresentationVerification.Run | 0 | 42 | |
+| BackflipHurricaneVerification.Run | 0 | 63 | |
+| CityArtVerification.Run | 0 | 31 | |
+| BalanceVerification.After | 0 | 8 | |
+| SidekickVerification.Run / Reload | 0 / 0 | 102 / 7 | |
+
+The user's real save md5 was `0071839f3c4b4bb7fd76e9b2acfc0ade` before and after every run, so it was unchanged.
+
+### Codex's earlier experimental hints: status
+- **SynergyAvailability float tolerance (32 s vs 0.8 s):** no longer relevant. With Lightning at 0.75 s, the scoped rule compares exactly 30 ≥ 30 and passes.
+- **Car routing and parking on road centrelines:** still relevant, and it is the fix direction for item 1. Parking alone was enough in my experiment, because the new kinematic drive plus the NavMesh route already works.
+- **Rolling friction:** no longer relevant. The kinematic `MovePosition` drive moves 16.4 m in 1.5 s.
+
+### `cloud/replayability-depth` (`b3010f1`): compile-only check
+It was merged onto `acdb5a3` in a throwaway branch and worktree, which were deleted afterwards.
+- The only merge conflict was STATUS.md.
+- **dotnet:** 0 errors and 12 warnings, all CS0618 (obsolete `FindObjectsSortMode` and `FindObjectsByType<T>(FindObjectsSortMode)`) at `LoadoutMatrixVerificationRunner.cs:54-56`, 6 call sites. Use the `FindObjectsByType<T>()` overload, as the local verifiers already do.
+- **Unity batch compile:** exit 0 in 54 s, with 0 `error CS`. It printed:
+  - the same 12 CS0618 warnings;
+  - the existing analyzer warnings (UAC0005 AudioSetup, and UAC1001 in HumanoidPresentation and RobberyScenario:238);
+  - vendor CS0618 warnings in `JMO Assets/.../CFXR_WelcomeScreen.cs:52` and `Synty/.../ToolDownloader.cs:195,223`. These are not replayability code; they print only because the vendor assemblies recompiled in this Library copy.
+
+Nothing from it was run.
+
+### Local-agent notes on integration #2 (not cloud issues)
+- Humanoid's runtime-error observer (added in Phase 3) also catches the Editor's own `UnityEditor.Search.SearchDatabase`
+  startup exception on some runs — a LOCAL test issue, being fixed locally (same filter CameraVerificationRunner uses).
+- Feel `:179` hit-pause probe is load-sensitive (passed 143 on two reruns) — local, noted.
+- The real checkout was switched to a local `cloud/verification-gauntlet` branch (6 verification-only commits from a Cloud
+  worker at 15:19–15:20). Local main was not modified by it; the local agent now commits to main from a separate worktree.
+
+## Overnight Phase 5: frozen state readable by shape, not colour — 2026-09-27 (branch `codex/freeze-readability`, appended)
+
+Finished and reviewed the uncommitted Codex work. A six-ray branched snowflake (cream fill, navy geometric border, one shared mesh, CityPalette's shared Cream/UiNavy materials) floats above every frozen NPC and prop, billboarded to the camera, from a 64-marker pool created at session start (`FreezeIndicatorPool`). The existing `FrozenLook` owns it together with the shared Cyan material swap, held Animator and the new held presentation overlay; thaw, death, destruction, disable and session unload release it. See `docs/freeze-readability.md`.
+
+**One implementation for every freeze source.** Grep of every frozen-state writer on main: `CityNpc.Freeze` (direct Ice; Thermal Shock and Frostwake via `SynergyRunner.AffectNearby`; Glacier Fist via `ModifyMelee`; Cryo Crush via `LiftSlamEffect` Freeze=1) and `FrozenBody.Apply` (direct Ice on props; no synergy freezes props). Both enter `FrozenLook`, so a new source that calls `Freeze` gets the presentation by default. **Regression found and fixed in the WIP:** `CrimeEncounter` police suppression also calls `Freeze` (0.6 s every 1 s near a robber); with the shared look every suppressed robber would have flickered Cyan with a snowflake. It now calls `Freeze(0.6, ice:false)`: identical gameplay hold (`Frozen` unchanged), no ice presentation (`IceFrozen` is the presentation condition). Also hardened: a pooled marker can only be released/reported by the look it is currently rented to; the glyph ignores a disabled collider's bounds.
+
+**Verification added to `FreezeReadabilityVerification.Run`** (80 PASS, exit 0): real gates for direct Ice (NPC + Teal prop), Thermal Shock, Frostwake, Glacier Fist and Cryo Crush (each in its own Free Play session; asserts these four are exactly the freezing synergies of the current 10-synergy catalog); off-axis/far controls; non-ice hold control; rendered glyph on/off over a Cyan wall and a Teal wall; pool/material counts; thaw, disable/re-enable, death, destruction, session cleanup. Measured:
+- Cyan wall: 2154 glyph pixels, 804 (37%) at ≥0.25 luma contrast (all navy border). Teal wall: 1780 (83%; navy 648, cream 1132). Palette contrast vs Cyan: cream 1.26:1, navy 11.21:1; vs Teal: cream 3.72:1, navy 3.81:1. The border carries the silhouette on Cyan; the fill carries it on Teal.
+- Markers 64→64, growth 0, materials 109→109 across repeated freezes (the one vendor Cartoon ring material is resolved at Cartoon pool start-up, not per freeze).
+- Cryo Crush glyph follows the lifted captive (glyph y 156.39 vs captive 154.44).
+- Finding: unfrozen cops wear Teal with a **Cyan** joint accent, so frozen (all-Cyan) vs unfrozen cop really is ambiguous by colour; the glyph is the distinguishing cue.
+
+Captures inspected (`Verification/FreezeReadability/`): `direct-ice-cyan-on-teal` (all-Cyan frozen criminal with snowflake beside an unfrozen Teal/Cyan-jointed cop), `glyph-over-cyan-wall` / `glyph-over-teal-wall` (same glyph: navy outline reads on Cyan, cream+navy on Teal), `direct-ice-prop` (Cyan crate with glyph; thawed criminal back to red), `thermal-shock` (orange impact on frozen target, glyph above), `frostwake` (hero mid-dive, frozen target with glyph), `glacier-fist` (cyan debris cubes + white spike burst around the frozen target; glyph visible above), `cryo-crush` (lifted frozen captive with glyph; two dark-grey Cartoon rings on the floor — the pre-existing Phase 3 ring renders dark in these RT captures, not investigated).
+
+**Test fixtures.** Verifiers that used `Freeze` only to hold NPCs still (Feel CalmNpcs, HUD2, HUD3, World, BackflipHurricane, Humanoid, Combat, ModeExpansion) now pass `ice:false`, restoring their exact pre-Phase-5 presentation; genuine freeze semantics are kept (Combat freeze-cancels-windup CONTROL, HeroForge Thermal Shock frozen precondition). Found by Combat run 1: its archetype colour check saw the ice material on a held NPC.
+
+| Suite (final code; wt-sidekick) | exit | PASS | FAIL |
+|---|---|---|---|
+| FreezeReadabilityVerification.Run | 0 | 80 | 0 |
+| IceVerification.After | 0 | 34 | 0 |
+| HumanoidVerification.Run (default hero) | 0 | 68 | 0 |
+| HeroForgeVerification.Run / Reload (separate process) | 0 / 0 | 131 / 3 | 0 |
+| FeelVerification.Run | 0 | 143 | 0 |
+| SynergyAvailabilityVerification.Run / Reload | 0 / 0 | 36 / 9 | 0 |
+| CombatVerification.Run | 0 | 170 | 0 |
+| HudVerification.Run (P1) | 0 | 316 | 0 |
+| BackflipHurricaneVerification.Run | 0 | 63 | 0 |
+| HudPhase2Verification.Run / Reload | 0 / 0 | 483 / 31 | 0 |
+| HudPhase3Verification.Run / Reload | 0 / 0 | 562 / 11 | 0 |
+| WorldVerification.Run / Reload | 0 / 0 | 57 / 3 | 0 |
+
+Failed attempts kept in `Verification/FreezeReadability/regression/failed-attempts/`: Combat run 1 (fixture, fixed above); Feel run 2 (hit-pause physics-step timing, control step 58.8 ms while a wt-cloud Unity HudVerification ran; rerun 143 PASS); HUD3 run 1 ("Timed out waiting for banner faded in" while wt-cloud FeelVerification ran; rerun 562 PASS; its Reload then passed). Count differences vs Phase 3: Humanoid 68 vs 69 and Backflip 63 vs 64 are the per-hero "hero under test" line (default-hero runs here); HUD2 483 vs 484 is one conditional "composite contains hud-prompt" check whose transient prompt was not on screen in that frame. SDK compile: 0 warnings, 0 errors.
+
+### OVERNIGHT DECISIONS
+- `CityNpc.Freeze` stays the single presentation-bearing entry point (opt-out, not opt-in), because the brief requires that future freeze sources cannot forget presentation. Police suppression is the only gameplay opt-out.
+- Gameplay unchanged: a police-suppressed NPC still reports `Frozen` for Shatter/Thermal Shock exactly as on main (pre-existing hidden interaction; flagged for design, not changed overnight).
+- Verified against the CURRENT 10-synergy catalog (4 freezing synergies). Re-run `FreezeReadabilityVerification.Run` after the cloud catalog cut to five.
+
+Limits: batch captures, not human readability or colour-vision review; no dense-freeze benchmark; the glyph uses the lit palette material, so night lighting (Phase 6) must re-check it; editor only, no player build.
+
+## Overnight Phase 4: Free Play + Endless current-state audit — 2026-09-27 (branch `codex/freeze-readability`, on top of Phase 5, appended)
+
+Audit only; the modes were not rebuilt and **no gameplay regression was found, so no gameplay code changed.** Audited on the current main content (5 powers, 10-synergy catalog, district map, Sidekick heroes, Phase 3 presentation, Phase 5 freeze glyph). The cloud features are not merged, so **"all 11 powers can be equipped" is pending the cloud merge**; all 5 current powers were verified instead.
+
+Existing coverage reused and cited (`ModeExpansionVerification`, all 111 earlier PASS lines still present): Home -> Free Play via the real button; Rules=null, 0 encounter definitions; 150 s accelerated with 0 crimes / 0 CrimeEvent / 0 CrimeEncounter / 0 criminals; HUD has no objective/timer/director line, Heat shown; 4 deaths (> Hero DefeatLimit) each respawn at 100 HP without ending the session; real prop break raises Heat and police respond (cops 2 -> 3); H side switch (Hero -> Villain, saved, hostility flips, cooldown CONTROL); pause offers only Resume/Return home; relaunch keeps the saved side; results request lands on Home. Hero-mode CONTROL still spawns encounters and locks side. Endless Hero waves 1-6 -> real wave-6 NPC attacks kill the player -> Survival results (wave 6, 37 defeated, score 2120, new best) -> PLAY AGAIN lower-score CONTROL keeps the best -> HOME. Endless Villain waves 1-2 (hostile cops, no police spawn) -> death -> results -> Home. Explicit per-wave health/damage independent of 3 Heat stars; MaxAlive 12 with reinforcements; per-mode records saved.
+
+Added to the same verifier (45 new PASS lines):
+- **Free Play powers:** three Free Play sessions launched from Home after `PlayerProgression.SetLoadout` (fire+ice, flight+strength, telekinesis+fire) use all five current powers for real: Fire projectile reaches/pushes a crate, Ice freezes it (with the Phase 5 glyph), Telekinesis holds then hurls it, Strength punch 35.0 damage consuming a Strength charge, Flight's held-flight fuel gate 6.00 -> 5.75 (Flight is deliberately not a click cast). CONTROLs: unequipped click power refused ("Power not equipped"), unequipped Flight fuel gate refuses, basic melee without Strength 8.0 < 35.0 with Strength charges untouched; each session 0 objective lines / 0 encounters; original loadout restored through the same save API.
+- **Composition over the current roster:** EndlessWaves references the current Rusher/Gunner/Brute assets; live waves equal the director's deterministic mix: wave 1 3 Rusher; wave 3 4 Rusher / 2 Gunner / 1 Brute; wave 5 5/4/2; wave 6 6/4/2; Villain wave 1 3 Rusher (as cops).
+- **MaxAlive:** every sample and every tick of every cleared wave asserts alive <= 12.
+- **Late representative wave FPS:** wave 6 is the first wave held at MaxAlive (every later wave is the same 12-enemy crowd; only per-enemy stats scale).
+
+FPS (existing single-render method, real gameplay camera, 1280x720 Editor Play Mode, i9-10910 / Radeon Pro 5300; **no other batch Unity process in any of 43 two-second samples during the run**, `phase4-audit/ModeExpansionVerification.Run/contention-samples.txt`): wave 1 (4 humanoids) 242.40 FPS, mean 4.13 ms; wave 5 (12) 130.90 FPS, mean 7.64 ms, p95 10.30 ms; **wave 6 MaxAlive (13 humanoids) 122.96 FPS, mean 8.13 ms, p95 11.24 ms**, skinning 0.415 ms, batch-mode overhead 2.598 ms. Previous committed run (84c4129, pre-districts/Sidekick): wave 1 217.43, wave 5 129.06 — different code and a single unpaired run each, not a regression measurement.
+
+| Suite (wt-sidekick) | exit | PASS | FAIL |
+|---|---|---|---|
+| ModeExpansionVerification.Run | 0 | 156 | 0 |
+| ModeExpansionVerification.Reload (separate process: bests 2120 / wave 6 and villain 80 reload; legacy/invalid/fresh saves) | 0 | 10 | 0 |
+| ModeVerification.Run / Reload (Hero/Villain mode regression) | 0 / 0 | 79 / 2 | 0 |
+
+Captures inspected: `endless-wave-6-maxalive-gameplay-camera.png` (behind the hovering Sidekick hero over the Downtown arena intersection; red Rushers/Gunners and a larger purple-jointed Brute converging), `endless-results-new-best.png` ("WAVE 6 REACHED / NEW BEST": 6 / 37 / 2120 / 2120, HOME + PLAY AGAIN), `home-extras.png` (FREE PLAY / ENDLESS FIGHT (HERO) / ENDLESS FIGHT (VILLAIN) row under the side cards).
+
+### OVERNIGHT DECISIONS
+- Treated wave 6 as the late representative wave: the MaxAlive cap makes every later wave the same crowd size, and pushing further would change the verifier's score bookkeeping for no new rendering load.
+- Flight is verified at its real gate (`ConsumeFlight`, the held-F path) rather than a click cast, matching its data model.
+- Fixture holds in this verifier use `Freeze(x, ice:false)` (Phase 5) so audit captures do not show ice glyphs on merely held NPCs.
+
+Limits: batch entry points, not hardware input; Editor Play Mode throughput, no player build; no human feel pass. Re-run this audit (and the 11-power equip check) after the cloud merge and the catalog cut to five synergies.
+
+## Humanoid verifier: Editor search-index start-up exception ignored — 2026-09-27 (appended)
+
+`HumanoidVerificationRunner`'s Phase 3 runtime-error observer also caught the Editor's own `UnityEditor.Search.SearchDatabase` start-up exception (via `SearchInit.IndexationOnStartup`) and failed before any check on some runs (reported 3/3 in the cloud worktree). It now uses CameraVerificationRunner's filter: an Exception whose stack contains `UnityEditor.Search.SearchDatabase` and not `Assets/Scripts/` is recorded as EDITOR-ONLY; everything else (PropertyStreamHandle, child-Transform binding, any real exception) stays fatal. Controls (temporary hook, removed before commit; `Verification/Humanoid/observer-filter/`): synthetic search-only exception -> exit 0, 68 PASS, EDITOR-ONLY recorded; synthetic search stack through Assets/Scripts/ -> exit 1; real project exception -> exit 1. Final committed code: HumanoidVerification.Run exit 0, 68 PASS.
+
+## Overnight Phase 6: authored day/dusk/night lighting — 2026-09-27 (`feat/lighting`)
+
+Added `LightingPreset`, `LightingCycle`, and `WorldLighting` assets; all five shipping modes reference a cycle. Hero and Hero Endless hold Day (the original 1.2 sun at Euler 45,-35,0 and ambient RGB .45,.5,.6), Villain holds Dusk, Villain Endless holds Night, and Free Play cycles through all three over 300 scaled seconds. The static Hero cycle includes Dusk/Night keys for designer scrubbing and same-view comparison without advancing its in-game clock. `WorldLightingDirector` changes the existing directional light, ambient probe, fog, procedural sky session copy, and emissive properties on shared `CityPalette` materials. No separate city layout or destruction path was added. Four pooled, shadowless nearest-lamp lights and four pooled power lights are hard caps. Fire's real projectile requests a follow light, while successful equipped instant powers request a flash through `PowerUser`; unowned/unequipped attempts do not. See `docs/lighting.md`.
+
+**Results:** `LightingVerification.Run` exited 0 with 28 PASS, 0 FAIL across all five modes, real Fire cast, fixed pool stress, shared-material control, and same-view captures (`Verification/Lighting/`). `CityArtVerification.Run` exited 0 with 31 PASS, including exact legacy sun/ambient and all live renderers using shared palette materials; its output is copied to `Verification/Lighting/cityart-regression-results.txt` (historical `Verification/Art` outputs were restored). SDK build succeeded with 0 warnings and 0 errors. `LightingSetup.Configure` ran twice; the second run produced no Resource asset/meta byte changes.
+
+Measured 1280×720 Editor Play Mode on Radeon Pro 5300, same fixed street view for lighting. The final full run (`Verification/Lighting/results.txt`) had Day 72.58 FPS / 13.78 ms mean / 279 draws; Dusk 76.20 / 13.12 / 323 with 3 street lights; Night 75.14 / 13.31 / 320 with 3 street lights; Night plus 4/4 pooled power lights 53.10 / 18.83 / 371. The preceding full run was Day 60.14, Dusk 70.89, Night 75.55, and Night plus 4/4 power lights 71.09 FPS: **combat-light throughput varied materially between runs**, so these are not controlled hardware benchmarks and no stable delta is claimed. CityArt's separate whole-city vantage measured seed 3226 at 52.09 FPS, p95 23.26 ms, 620 median draws, and seed 2409 at 57.54 FPS, p95 19.60 ms, 606 draws. Those are **62.9–66.4% below its recorded 155 FPS historical target**; preserved as measured, with no causal attribution to lighting from an unpaired run. Day/dusk/night captures were inspected; streets, buildings and window lights remain distinguishable at night. Human gameplay readability and standalone-player performance remain untested. The original failed cycle-binding attempt (three `ScriptableObject` classes in one file caused missing script references) remains in `Verification/Lighting/failed-attempts/cycle-binding/`; each class now has its own Unity script file.
+
+Cloud Lightning and Laser definitions are not yet on this branch; the setup will assign data specs if those assets arrive, but their channel/end effects still need a live integration pass after cloud merge. The next phases remain the Cartoon ring rendering repair and Cinemachine/Timeline work.
+
+## Overnight Phase 7: unlit synergy rings, Forge Cinemachine reveal, first-launch Timeline intro; combat camera kept — 2026-09-27 (`feat/cinemachine`, appended)
+
+Finished Codex's uncommitted Phase 7 work in this worktree. Three parts shipped. One part was deliberately not attempted.
+
+Commits: `beda3a2` (the unlit rings) and `7522e95` (the Forge reveal), then the intro commit that carries this section.
+
+**1. Synergy shockwave rings render unlit in palette colours.** The dark-grey rings in the Phase 5 `cryo-crush`/`glacier-fist` captures came from the shared synergy shockwave `LineRenderer` in `Forge/SynergyVfx.cs`, which used the lit Standard palette swatch. They were not Cartoon FX. The Cartoon ring material is additive (`_SrcBlend 5 / _DstBlend 1`), and Codex's edit-mode diagnosis measured 0 pixels darker than the ground (`Verification/CFXRings/diagnose/diagnose.txt`).
+- **The fix:** `CityMaterials.GetVfx(color)` returns one shared `Unlit/Color` material per palette swatch.
+  - It is cached in `CityMaterials`, listed in `Owned`, recoloured by `Apply`, and destroyed in `OnDestroy`. Nothing is created per cast.
+  - `SynergyVfx.Initialize` resolves one material for each distinct catalog `Secondary`. The current catalog needs 4: Cream, Amber, Red and Cyan. The hard ceiling is the 33-value `CityColor` enum.
+- **New Forge gates:**
+  - all 6 pooled rings share the one cached material;
+  - 6 extra bursts create no material (120->120);
+  - the shader is `Unlit/Color` in the Cream palette colour, is not the lit swatch, and is owned by the session's CityMaterials;
+  - leaving the session destroys it.
+- **New night gate in `LightingVerification`:** at Night (glow > 0.9), the Thermal Shock ring uses the unlit Cyan swatch. In one frame, three renders are compared: with the ring, without it, and with the lit-swatch CONTROL. The ring covers 444 pixels with mean luma 0.627, against 0.179 for the street under it. The lit/unlit comparison is informational only. The lit swatch was 0.585 vs 0.613 unlit in one run and 0.632 vs 0.627 in the next, so the darkening depends on view and lighting. Readability is the gate.
+
+**2. Cinemachine hero reveal in the Forge.** Each successful save (`HeroForgeScreen.Save`) plays a 0.85 s orbit of the preview hero.
+- **The orbit:** heading -28 -> +18 deg, then settles on the front view at 0.
+- **The rig:** a `CinemachineCamera` with `CinemachineFollow` in LockToTarget mode and `CinemachineRotationComposer`, zero damping. It drives only the disabled Forge preview camera, through a `CinemachineBrain` in `ManualUpdate` with `IgnoreTimeScale`.
+- **Unchanged:** the form stays interactive, with no await or lock. No gameplay camera is touched, and Cinemachine is not used in sessions.
+- **Verified:** heading -28.0 -> 17.6 deg, the camera moves up to 2.03 m over 130 frames, and it settles at heading 0 within 0.85 s.
+
+**3. Skippable first-launch Timeline intro** (`FirstLaunchIntro`, `Resources/Intro/FirstLaunch.playable`, `IntroTimelineSetup.Configure`).
+- **Sequence:** a 9 s sequence runs over the cached menu skyline:
+  - caption "THE CITY IS WAITING" -> the selected hero's visual duplicate drops in (Timeline curves on child transforms only, never a physics root) -> it lands (the shared Animator `Land` at 6.15 s; "A HERO ARRIVES") -> "YOUR STORY STARTS HERE" -> Home.
+  - The hero renders to its own transparent RT on layer 29, with its own light and palette cache. The stage, RT and overlay are destroyed when it ends.
+- **Skipping:** skip is immediate: the SKIP button, Esc, Space or left-click.
+- **Save flag:** skipping or completing sets the additive `ProgressSave.IntroSeen` (Version stays 1). A save written before this field loads as false.
+- **Where it runs:** Home only. Batch runs are skipped unless `IntroTimelineVerification` sets its flag, so other verifiers' Home flows are unchanged.
+- **Not tied to one hero:** the intro stages `PlayerProgression.SelectedHero`'s own prefab and suit.
+- **Setup:** `IntroTimelineSetup.Configure` was re-run and preserved all Intro assets byte-for-byte (md5 identical).
+
+### Combat camera: Cinemachine migration NOT attempted, not kept
+`ThirdPersonCamera` (PrototypeBootstrap.cs) remains the only gameplay camera. **This is a decision, not a claim of a measured Cinemachine regression.** No migrated camera was built or measured.
+- **The gate cannot be run in full today.** Evidence on this branch's final code:
+  - **Fire** (Feel run, exit 0, 143 PASS; the MISS values are identical to the committed 5a04ff7 evidence):
+    - 15 m yaw 0: MISS 0.004 m;
+    - 15 m yaw +20 / -30: 0.004 / 0.004 m;
+    - 22 m yaw 0: 0.102 m (the crosshair point is 29.0 m from the camera, beyond Fire Range 20, so AimDirection clamps);
+    - 5 m: 0.001 m; 8 m yaw 20: 0.006 m; 30 m: 0.705 m (beyond Range).
+  - **Walls block real projectiles:**
+    - at 15 m yaw +30, the shoulder line is blocked by a City Car and the projectile hits the car, 7.142 m short of the crosshair point;
+    - with a 1 m box placed between the shoulder and a 15 m target, the projectile stops on the box (9.563 m short).
+    - The camera ray still reports the pillar, so an obstacle does not move the crosshair.
+  - **Ice:** freezes the crate under the crosshair, not the decoy 2.6 m beside it.
+  - **Telekinesis:** grabs crate A, then crate B (3 m apart, 9 m ahead), following the crosshair; this is its CONTROL.
+  - **Missing rows:** **no Ice or Telekinesis rows at 15 m / 22 m exist in any branch's FeelVerification**, and **Laser Eyes is not on this branch** (it arrives with the cloud merge). A zero-tolerance before/after comparison is therefore impossible for 3 of the 4 powers the gate names.
+  - **Camera gates:** CameraVerification.Verify: 45 PASS. FirstPerson: 207 / 5 PASS.
+  - **Feel, render-only kick:** "Mid-kick render used position rest+offset (0.00,-0.12,-0.09) (|0.145| m) and FOV 67.42 = 65 + 2.42", and the crosshair ray is identical before and after the kicked render.
+- **Coupling that a brain would break.** One component owns all of the following:
+  - yaw and pitch;
+  - hero-ignoring SphereCast collision, with inset;
+  - the first-person eye mode, with near clip and ceiling SphereCast;
+  - flight FOV, blended in scaled time;
+  - the synergy FOV kick;
+  - Feel impulses and FOV kicks, applied only between `OnPreCull` and `OnPostRender` in unscaled time. They animate through the hit pause, and the aim ray (`ViewportPointToRay` at screen centre) never sees them.
+
+  A `CinemachineBrain` writes transform and lens in its own update. Each of the above would need re-implementing as extensions:
+  - Deoccluder semantics instead of the SphereCast;
+  - an impulse listener instead of render-only offsets;
+  - lens blending against flight and synergy FOV;
+  - hit-pause time.
+
+  The aim ray would then read whatever the brain produced, including damping and blends. Under a zero-tolerance aim gate that cannot yet be fully measured, keeping the working camera is the only defensible call. Cinemachine is used only where it is isolated: the Forge preview.
+- **Before any future attempt:**
+  1. add Ice and Telekinesis 15 m / 22 m rows (and Laser Eyes after the cloud merge) to FeelVerification;
+  2. record the baseline;
+  3. migrate behind a switch;
+  4. require identical rows.
+
+### Suites (final code, wt-sidekick, one Unity process at a time; the parallel Splines agent kept load at 4–11)
+| Suite | exit | PASS | FAIL |
+|---|---|---|---|
+| IntroTimelineVerification.Run / Reload (separate process) | 0 / 0 | 15 / 2 | 0 |
+| HeroForgeVerification.Run / Reload (separate process) | 0 / 0 | 137 / 3 | 0 |
+| SidekickVerification.Run / Reload | 0 / 0 | 102 / 7 | 0 |
+| MenuPresentationVerification.Run | 0 | 42 | 0 |
+| FreezeReadabilityVerification.Run | 0 | 80 | 0 |
+| FeelVerification.Run | 0 | 143 | 0 |
+| FirstPersonVerification.Run / Reload | 0 / 0 | 207 / 5 | 0 |
+| CameraVerification.Verify | 0 | 45 | 0 |
+| HudVerification.Run (P1) | 0 | 316 | 0 |
+| ModeVerification.Run / Reload | 0 / 0 | 79 / 2 | 0 |
+| LightingVerification.Run | 0 | 31 | 0 |
+
+**Notes on the counts and runs:**
+- HeroForge went from 131 to 137: the 3 reveal checks and the 3 ring-material checks.
+- Intro includes the default-hero CONTROL (VECTOR, `vector-rigged`) and the alternate-hero CONTROL:
+  - A fresh profile saves NOVA through the normal `SetLoadout` gate.
+  - Full playback then stages `nova-rigged`, not `vector-rigged`, and reaches Home 8.66 s after the fresh-scene assertion.
+  - The second process reloads `IntroSeen` from the Version 1 save and does not replay.
+- Lighting went from 28 to 31 with the night ring checks.
+- No suite flaked. The dotnet gate reported 0 warnings and 0 errors. The only Unity analyzer warnings are the existing UAC0005 (AudioSetup) and UAC1001 (HumanoidPresentation).
+- Failed attempts: one HeroForge launch failed to compile (CS0128, a duplicate local `until` in my new verifier lines). It was fixed before any result was taken.
+- The user's real save md5 was `0071839f3c4b4bb7fd76e9b2acfc0ade` before and after every run.
+
+**Forge FX bench** (same method; noisy under the parallel load). Paired idle vs pooled-FX means:
+- 63.80 vs 68.41 FPS;
+- 69.10 vs 67.49 FPS;
+- 67.72 vs 60.72 FPS.
+
+No stable ring-material cost can be claimed.
+
+**Captures inspected:**
+- `Verification/FreezeReadability/cryo-crush.png`: two cream rings on the cyan floor under the frozen captive, with the snowflake above. The same frame in HEAD had dark-grey rings.
+- `glacier-fist.png`: cream ring arcs among cyan debris cubes and the white spike burst.
+- `Verification/Forge/sonic-impact.png`: a crisp cream ellipse around cyan cubes and the amber Cartoon spikes.
+- `Verification/Lighting/night-synergy-ring.png`: a bright cyan ellipse on dark asphalt beside the hero, under lit windows.
+- `Verification/Forge/forge-reveal-start.png`: NOVA from the left three-quarter (back gear and tail visible).
+- `forge-reveal-peak.png`: from the right (sword hilt visible).
+- `forge-preview.png`: the settled front view.
+- `forge-menu.png`: the form with BUILD SAVED, and Fire + Ice showing Thermal Shock.
+- `Verification/Intro/full-home-intro.png`: the actual UI Toolkit panel. NOVA (red, purple and cyan suit) stands on the street in front of the seeded skyline, "A HERO ARRIVES" is at bottom left, and a centred SKIP button is at top right.
+- `hero-entrance.png`: the transparent hero RT alone.
+
+### OVERNIGHT DECISIONS
+- **The per-swatch unlit VFX material is AGENTS-compliant as a shared palette material.** It is one per swatch, created at pool start, cached, owned, recoloured and destroyed by CityMaterials, and never created per cast. It is not a one-off material.
+- **Hardening added to Codex's fix:**
+  - If `Unlit/Color` is unavailable (for example, stripped from a player build), `GetVfx` logs a warning and returns the lit swatch instead of throwing.
+  - A ring swatch that is not in the catalog resolves once through the same cache instead of raising `KeyNotFoundException`.
+  - No player build was tested.
+- **Diagnostics removed:** `Assets/Editor/CartoonRingDiagnostics.cs` was a one-off tool labelled TEMPORARY that tested the wrong hypothesis, so it was removed together with its PNGs. `diagnose.txt` is kept as the Cartoon-is-additive evidence.
+- **Reverted as churn:**
+  - `JMO .../CFXR_WelcomeScreen.uxml.meta`, which the Editor rewrites on open;
+  - four `Resources/Powers/*.asset` files re-serialized with Phase 6's default `Light` block during the Menus run (no value changed);
+  - the generated `Verification/Modes/third-mode-definition.asset`;
+  - every uncited Verification PNG.
+
+  The updated `results.txt` files of the suites run here are kept.
+- **Existing players see the intro once,** because the field is absent from their saves. Quitting mid-intro, rather than skipping or finishing, replays it next launch.
+- **SKIP label** is centred and bold. In Codex's capture it sat at the top-left of the button.
+
+**Limits:**
+- Batch Editor Play Mode only: no player build (including `Unlit/Color` inclusion), no hardware input, and no human judgement of the intro's pacing, the Forge orbit's feel, or ring readability in motion.
+- The intro is 9 s, not skippable per shot, and has no audio cue.
+- The ten-synergy catalog is still current on this branch. Re-run the Forge and ring checks after the cloud cut to five.
+
+## CLOUD READY — `cloud/gameplay-depth` repaired after CLOUD FEEDBACK #1 (2026-09-27, appended; CLOUD agent, NO Unity)
 
 The FINAL VISUAL POLISH SPRINT needs a running Unity Editor, and the cloud container has none. By Henry's choice this
 branch holds **only the audit**, `Verification/Polish/visual-audit.md`:
@@ -2950,6 +3504,2147 @@ default**. With the preset off, the city, NPCs, telegraphs and projectiles are g
 
 | Commit | What |
 |---|---|
+| `e5b4214` | **District gameplay profiles** (W1): data layer, neutral defaults, hooks, `DistrictProfileVerification` |
+| `1711898` | **Pursuit state model** (W5): Clear / Alerted / Pursued / Searching / Escaped, `PursuitVerification` |
+| `e294864` | **Stage framework**: multi-point groups, multi-group stages, SearchTargets / DefendTargets / LosePursuit, cross-district points with repair (W3), framework checks |
+| `6a72f2b` | **Twelve world missions** (W2 + W3): two per district plus four cross-district, dormant (rotations only) |
+| `a2a753e` | **Heat response tiers** (W4): `HeatResponseProfile`, neutral by default, `HeatResponseVerification` |
+| `d294188` | `HeatResponseSetup`: dormant suggested villain tiers |
+| `27805cb` | **Civilian outcome ledger** (W6): session events + summary, `CivilianLedgerVerification` |
+| `d8394d3` | **Per-district diagnostics** (W7): OFF by default, CSV + JSON, `DistrictDiagnosticsVerification` |
+
+### W1 District gameplay profiles
+- `DistrictGameplayProfile` (SO) holds:
+  - category weights, mission / enemy / activity tags, `DifficultyOffset`;
+  - multipliers `CivilianDensity`, `PoliceResponse`, `HeatResponse`, `DestructionReward` (default 1).
+- `DistrictProfileSet` (`Resources/DistrictProfiles`) maps CityLayout district names to profiles. It has an `Enabled` flag
+  and ships disabled.
+- `WorldSession.Districts` (`DistrictContext`) exposes:
+  - `PlayerDistrict`, `PlayerProfile`, `DistrictChanged`;
+  - `ProfileAt` and the hook values.
+  - When inactive, every hook returns exactly 1 / 0 / null.
+- Hooks:
+  - civilian spawn (the old loop is used unless active);
+  - Heat from destruction / assault / defeat / crime;
+  - destruction XP;
+  - police count and district archetype (by `EnemyArchetype.Tags`);
+  - encounter selection: option `Tags` must meet the district's MissionTags, and `Category` weights apply;
+  - staged mission band offset.
+- The name scan in the verifier proves gameplay code has no district-name literals. Names appear only in layout / art data
+  and the editor setup.
+
+### W2 / W3 World missions and cross-district stages
+- `StagedMissionLibrary.World.cs` has 12 recipes with unique stage sequences:
+  - Downtown: highrise-panic (hero), corporate-raid (villain).
+  - Docks: smuggler-intercept (hero), dockyard-score (villain).
+  - Park: public-event-attack (hero), park-chaos (villain).
+  - Residential: neighbourhood-siege (hero), safehouse-break-in (villain).
+  - Cross-district: citywide-pursuit and emergency-relay (hero); multi-point-heist and cross-town-getaway (villain).
+- Actors are placeholders (existing roles / archetypes).
+- They go only into the dormant rotation assets. The shipping mode lists are unchanged.
+- `MissionPoint.Placement = OtherDistrict`, with optional `DistrictTag` and `NotInDistrictsOf`, picks a sidewalk in
+  another district from the mission's seeded random.
+  - Fallbacks, in order: drop the tag → exclude only the own district → the site. Each fallback is recorded in
+    `PointFallbacks`.
+  - `BeginStage` repairs a destination that became invalid (`DestinationRepairs`), so stages cannot soft-lock.
+  - HUD targets go through the existing `ModeRules.Targets` / objective API.
+- New stage kinds:
+  - `SearchTargets`: one seeded real target; decoys run `OnDecoy`.
+  - `DefendTargets`: besiegeable hardpoints; fails when losses exceed `AllowedLosses`.
+  - `LosePursuit`: completes after `Seconds` while Escaped / Clear, or Alerted with no contact for `SearchSeconds`.
+    Being 30 m away while still engaged stays Pursued, and the framework checks this control.
+- Losing a critical escorted actor fails the mission.
+
+### W4 Heat response tiers
+- `HeatResponseProfile` (`Resources/HeatResponse`) has `Enabled` and `ApplyToHero` (both default off).
+- Each tier has:
+  - `MinStars`;
+  - arrival / count multipliers;
+  - hostile archetype and share;
+  - elite health;
+  - `Persistent`;
+  - pursued-decay multiplier;
+  - `RoadblockEligible` (event only, no visuals).
+- `WorldSession.Response` applies the current tier through multipliers: 1 = the old expression exactly. There is no star
+  switch in WorldSession.
+- Dropping below a tier removes its modifiers from police already spawned.
+- Hero police keep their non-hostile defaults. Endless explicit stats stay Heat-independent.
+
+### W5 Pursuit
+- `WorldSession.Pursuit` (`PursuitTracker`) samples every 0.25 s. Contact = a hostile Cop / PursuingHero NPC within range
+  with a clear raycast.
+- Transitions:
+  - Alerted → Pursued (contact);
+  - Pursued → Searching after `LoseContactSeconds`;
+  - Searching → Escaped after `SearchSeconds` and `EscapeDistance`;
+  - Escaped holds for `EscapedHoldSeconds`.
+- Session end and respawn call `ResetState`. Hero play never enters pursuit.
+- Optional tuning asset: `Resources/PursuitSettings`. The code defaults apply without it.
+
+### W6 Civilian outcomes
+- `WorldSession.Civilians` (`CivilianLedger`) tracks each outcome once per civilian instance, within the session only:
+  - Rescued, SafelyEscorted;
+  - HarmedByHostile / HarmedByPlayer / HarmedByEnvironment;
+  - Killed, LostInMission.
+- Attribution:
+  - player-sourced damage counts as player harm;
+  - damage inside `HarmContext.Hostile()` counts as hostile harm (crime danger, hostage damage, staged harass);
+  - everything else counts as environment (fire burn is scoped explicitly).
+- Despawn / mission cleanup is not a death.
+- The summary is copied to `SessionResult.Civilians`. Instance ids are never saved.
+- There is no morality UI and no rebalancing.
+
+### W7 Per-district diagnostics (for LOCAL)
+- `DistrictDiagnostics` is attached only by:
+  - **Overpowered > Diagnostics > Record District Diagnostics** (EditorPrefs toggle, off by default);
+  - the `-districtDiagnostics` command-line flag;
+  - a verifier.
+- It is read-only. **Sampled** data, per district:
+  - every `SampleSeconds` (default 1 s): active civilians, hostile NPCs, NPCs within 40 m of the player, active encounters,
+    active mission stage (per kind / label), Heat, and time per pursuit state;
+  - every 5 s: breakable props;
+  - at start / end and every 30 s: enabled and visible renderers.
+- **Event counts**:
+  - player hits and kills;
+  - player damage events and defeats;
+  - mission successes / failures (by site);
+  - encounters spawned, style points, XP (at the grant position), Heat gained, pursuits started;
+  - civilian outcomes;
+  - time and entries per district.
+- Data is aggregated into 60 s buckets plus session totals. Nothing is logged per frame.
+- Output: at session end, or via **Write District Diagnostics Now**, it writes
+  `Verification/DistrictDiagnostics/district-diagnostics-<mode>-<time>{-buckets.csv,-totals.csv,.json}`. In builds it
+  writes to `persistentDataPath`.
+- The JSON records the measured sampling cost (`samplingMilliseconds`).
+
+### Setup menus and content switches (none run by CLOUD)
+| Create (safe, idempotent) | Content switch (LOCAL decides) |
+|---|---|
+| Overpowered > Districts > Create missing district profiles | Overpowered > Districts > Enable district profiles |
+| Overpowered > Heat > Create missing Heat response profile | Overpowered > Heat > Enable Heat response tiers |
+| Overpowered > Missions > Create missing staged missions / mission rotations | Overpowered > Missions > Use mission rotations in Hero and Villain modes |
+| — | Overpowered > Diagnostics > Record District Diagnostics (per machine) |
+
+Batch entries: `DistrictProfileSetup.Batch`, `HeatResponseSetup.Batch`, `StagedMissionSetup.Batch`. Run
+`MissionSetup.Batch` before `StagedMissionSetup.Batch` if the rotations should include the scenario missions.
+
+### Suggested local test order
+1. Compile; then restore `Side_Kick_Data.db` after every Play Mode run.
+2. Regression, because the changed files are shared:
+   - `StageFrameworkVerification.Run`, `StagedMissionVerification.Run` (creates the missing mission and rotation assets);
+   - `EncounterSelectionVerification`, `MissionVerification`, `ModeVerification`;
+   - `ChallengeVerification` (XP grants); `EndlessEventsVerification` (police / Heat paths).
+3. New suites, all in-memory (they never enable the shipped assets):
+   - `DistrictProfileVerification.Run`, `PursuitVerification.Run`, `HeatResponseVerification.Run`;
+   - `CivilianLedgerVerification.Run`, `DistrictDiagnosticsVerification.Run`.
+4. Only after they pass, play-test with the content switches one at a time and a diagnostics recording.
+
+### Cherry-pick groups and conflict files
+The commits are layered, so **merge the branch whole** rather than cherry-picking. If it must be split, keep this order:
+1. W1 `e5b4214`;
+2. W5 `1711898`;
+3. framework `e294864` (needs 1–2);
+4. missions `6a72f2b` (needs 3);
+5. Heat `a2a753e` + `d294188`;
+6. civilians `27805cb` (needs 3);
+7. diagnostics `d8394d3` (needs 1, 2, 6).
+
+Files LOCAL may also be touching:
+- `WorldSession.cs`, `GameModeSession.cs`, `GameFlow.cs` (`SessionResult.Civilians`);
+- `CityNpc.cs` (one ledger line in `Damage`), `CrimeEncounter.cs`, `EncounterSelection.cs`;
+- `Missions/StagedScenario.cs`, `FireScenario.cs`, `HostageScenario.cs`, `EnemyArchetype.cs` (`Tags`).
+
+There are no scene, prefab, material or package changes.
+
+### Unverified / limits
+- None of it has run.
+- Unknowns:
+  - Travel time between cross-district points versus stage timeouts is unplayed.
+  - The suggested district and tier values are guesses.
+  - Placeholder actors only.
+  - The roadblock hook raises an event and nothing else.
+  - Pursuit contact uses a single raycast (no vision cones, by design).
+- Diagnostics cost is measured only inside its verifier (no build, no long session).
+- District civilian density redistributes civilians only when the layer is active.
+
+### Henry decides
+- Whether and when to enable the district profiles, Heat tiers and mission rotations, and their values.
+- Pursuit timings, and whether LosePursuit stages feel fair.
+- Whether any world mission graduates from the dormant rotations into shipping mode lists.
+- Whether civilian outcomes ever feed UI or rewards (currently data only).
+
+
+## 2026-10-04 — Movement foundation Phase 0: source diagnosis (before implementation)
+
+Scope replaced by the attached movement-foundation request. Branch `codex/movement-foundation`
+starts at `0241d4d` (recovery evidence), retaining `748e89d` and `7acbb82`.
+No movement/camera/Flight implementation has changed at this checkpoint. Mission helper
+failure remains outside this task; shipping mission pools remain gated. Licensing is restored.
+The inherited fresh spline Run completed successfully; separate-process Reload is still pending,
+so this is not a complete spline gate. Historical PASS totals are not new results.
+
+Authoritative ownership: extend SuperHeroController's existing CharacterController path for
+universal air jump and geometric mantle; GameTuning.Movement owns their tuning. Retain
+Jumped/Landed and HeroPresentationState contracts, physics-root uprightness, and Animator
+ownership. Extend existing ThirdPersonCamera/GameTuning.Camera for pitch. Flight remains
+PowerUser.ConsumeFlight with its ownership/equip gates and the Flight power asset; movement
+response stays in GameTuning.Movement. No new controller, progression, or animation system.
+
+Source baseline (runtime measurements follow separately):
+- Third-person input pitch -10..65 degrees, default16. Its orbit is around the feet,
+  with asset Offset (0,2.8,-7.6) and LookHeight2.5; rendered view pitch differs from input.
+  First-person pitch -85..85 degrees directly controls view rotation. Existing sphere casts
+  protect the third-person boom and first-person eye; Feel impulses and additive FOV are separate.
+- JumpSpeed8.5 m/s, Gravity24 m/s²: ideal ballistic rise1.505 m (not a measured apex).
+  Grounded jump only; no air-jump or mantle implementation. Walk5.2/run9 m/s, hero multiplier.
+- Flight lift16 m/s, vertical acceleration48 m/s² (response3); horizontal multiplier8
+  applied immediately: VECTOR41.6 walking /72 running m/s, modified by hero move stats.
+  Fuel6 units, burn1 unit/s, grounded recharge2.5 units/s, base empty-to-full2.4s.
+  Duration upgrades multiply capacity; preserve that architecture.
+- Generated district configured building ranges: Downtown20..46 normal /56..84 tall,
+  up to45% core boost; Residential6..13 /16..22 tall; Docks7..12 /14..18 tall.
+  Landmarks can be much taller. Roof deck is0.08m thick above building height;
+  solid parapets0.6m high /0.18m thick. Facade bands/canopies are visual-only,
+  so they must not be mistaken for climbable intermediate ledges. Actual seed geometry
+  and a feasible non-Flight route must be measured, not assumed from these ranges.
+- Existing City verifier hardcodes base fuel consumption; any fuel-pressure adjustment
+  requires truthful replacement assertions plus unchanged empty/unequipped controls.
+- Existing WorldProfile parks/disables the hero: useful rendering baseline but cannot
+  measure new traversal logic by itself. Add an explicitly labeled active-controller
+  sample and allocation instrumentation before comparing runtime changes.
+
+Pending: actual baseline apex/ascent/geometry/performance; all implementation phases,
+new traversal controls, existing regressions and human playtest. No feel claim.
+
+
+### Movement Phase 0 — measured baseline, 2026-10-04
+
+Source checkpoint37ffd12 plus verification-only Flight input and WorldProfile allocation/active-hero
+instrumentation. Bundled SDK build:0 warnings/0 errors. MovementVerification.Baseline:
+exit0,23 PASS/0 FAIL; evidence `Verification/Movement/baseline.txt` and baseline-run manifest.
+At fixed1/120s, first jump rises1.4692m. The2s flight observation rises29.1983m,
+travels143.4750m horizontally, burns1.9916 fuel (239 controller ticks due runner ordering),
+ends at16 vertical/72 horizontal m/s. Preserve this exact harness ordering for after comparison.
+Actual seed2409 generated buildings: Downtown37,21.6..106.1m; Residential20,6..18.5m;
+Docks6,7.2..11.1m. Configured TP pitch -10/65 yields rendered -7.591/83.100;
+FP -85/85 yields rendered -85/85. Both clamp overshoot, clear collision sphere and stable root.
+
+WorldProfile.Run, movement-before,3 rounds,1 generation,-worldActive, exit0:
+actual densest street72.99/75.07/75.63 FPS (13.70/13.32/13.22ms), whole-frame GC
+1725/1720/1711bytes per frame. Same gameplay-camera single-render1280x720 methodology,
+active idle hero, Editor overhead included; not standalone throughput or active-climbing cost.
+Internal batchUnities counter returned0 including itself (unreliable); external exact executable
+process check established no other Editor before launch. No simultaneous Unity was launched.
+All results retained under `Verification/World/movement-before`. No performance acceptance yet.
+
+
+### Movement Phase 1 — vertical camera range verified, 2026-10-04
+
+Before checkpoint99f07cb. GameTuning.Camera TP MinimumPitch -10 -> -85;
+FP MinimumPitch -85 -> -89. MaximumPitch65/FP85 and every offset/FOV/collision/aiming
+setting remain unchanged. C# fallback defaults match asset limits. Existing feet-relative
+TP orbit renders -70.646 degrees at the new minimum (formerly -7.591), downward83.100
+unchanged; FP renders -89/85. First person already allowed85 degrees upward, so the
+remaining safe range is4 degrees short of vertical singularity rather than a large numeric change.
+No camera algorithm, physics-root rotation, power aim, Feel or save changes.
+
+Actual sequential Unity results: MovementVerification.Camera final38 PASS/0 FAIL;
+CameraVerification.Verify45/0; FirstPersonVerification.Run211/0 and fresh-process Reload5/0;
+all exit0. Evidence `Verification/Movement/camera-gates`, `camera-upward-aim`, and camera.txt.
+New controls compare analytical direction at each configured limit, reject50-degree overshoot,
+verify center ray/roll/root/collision sphere, then fire real projectiles at both upward limits
+with untouched off-axis targets. Existing first-person suite retains -85 checks and additionally
+samples configured -89 around tight walls/overhangs and full Feel impulses (0 clipped samples).
+Database and real save hashes unchanged according to runner manifests. Camera comfort remains
+unverified by a human. Phase1 complete; traversal phases and final regression still pending.
+
+
+### Movement Phase 2 — one universal air jump verified, 2026-10-04
+
+Before checkpointa88ab57. SuperHeroController keeps grounded JumpSpeed8.5 and Gravity24;
+GameTuning.Movement.AirJumpSpeed7 gives one extra jump, replacing current vertical velocity.
+Only actual downward CharacterController contact replenishes it; a launch latch rejects stale
+isGrounded calls before the next Move. Walk-off receives the same one air jump. ResetMotion
+clears state on respawn. Pause/menu/death/session end and motion-owning abilities refuse jumps;
+Backflip keeps its own motion window. No loadout, resource, invulnerability or root-rotation change.
+
+Bundled SDK build0 warnings/0 errors. Fresh MovementVerification.Jump116 PASS/0 FAIL,
+BackflipHurricane64/0, Humanoid69/0, all exit0 (jump-gates-corrected manifests).
+All3 heroes exercised with non-Flight loadouts through existing progression gates.
+Measured at120Hz: first1.4692m unchanged; air jump0.9917m additional; combined2.4608m.
+Controls cover third-call/spam rejection, real landing, walk-off, pause position, death/respawn,
+menu/end refusal, upright root, and Backflip before returning to a regular grounded jump.
+
+Retained failed attempt `jump-gates/BackflipHurricaneVerification.Run.checks.txt`:21 PASS/1 FAIL.
+Cause was the verifier leaving MenuOpen=true while requesting a jump. New intended input gate
+correctly refused it. Both Backflip and Humanoid verifiers now assert menu-open refusal before
+closing the menu and retaining the original positive jump/presentation assertions. No control
+was removed or threshold weakened. Phase2 complete; human jump-strength judgment remains pending.
+
+
+### Movement Phase 3 — in progress, generated-lip failure retained
+
+Phase2 checkpointf45319c. Mantle fixtures0.7/1.6m pass; too-high/no-top/backward/
+headroom/ceiling/repeat controls pass; blocked-headroom probe measures0 managed bytes/1000 calls.
+First generated parapet attempt failed after starting:17 PASS/1 FAIL. Contact diagnostic
+also17/1: CharacterController reportedSides near endpoint, then rested against the parapet.
+No collision control was relaxed. Endpoint was moved farther inside, and a lower standing-height
+capsule-clearance requirement was added. That version refuses the original generated fixture
+before moving (16 PASS/1 FAIL); identifying its blocking geometry is in progress.
+Evidence directories `mantle-gates`, `mantle-contact-diagnostic`, `mantle-standing-clearance`.
+Phase3 is NOT complete, and no city-route success or Flight change is claimed yet.
+
+
+### Movement Phase 3 — geometric mantle and real non-Flight route PASS, 2026-10-04
+
+Final `mantle-route-railings`:35 PASS/0 FAIL, exit0. GameTuning.Movement adds minimum
+height0.25m, maximum1.8m above current feet, reach0.65m beyond capsule radius, speed5m/s,
+and maximum0.75m drop behind a lip. SuperHeroController probes a front face, walkable top,
+supported landing, standing capsule and both lift/across sweeps; actual motion uses CC.Move.
+Existing CharacterController height/radius/stepOffset remain unchanged. Input/ability/death
+and per-airborne-use guards prevent parallel movement, repeated starts and endless wall climbing.
+Probe uses fixed nonalloc arrays and fails closed on overflow. Zero managed bytes measured
+across1000 actual blocked-headroom probes. No city geometry or vendor asset changes.
+
+Failure investigation correction/complete evidence: the original landing area has a real
+City Billboard. Moving inside and checking standing clearance correctly rejects it. The
+adjacent approach hit a City Antenna corner (normal -0.71,0,-0.70): nominal radius clearance
+missed CharacterController's contact margin. Queries now include skin width sideways while
+preserving capsule height (inflating vertically had incorrectly overlapped the departure floor).
+Both actual billboard and antenna approaches are retained as negative controls, and a clear
+approach on that SAME generated Slate tower successfully mantles/lands. Side-contact aborts,
+ceiling checks and all original thresholds remain intact. No stepOffset workaround was used.
+Additional retained failed counts: support-diagnostic16/1; generated-clear-route18/1;
+collider-diagnostic18/1; contact-margin2/1 (floor overlap); bounded-capsule28/1 (route railing).
+Every attempt's checks/observations/manifest is under Verification/Movement.
+
+Actual generated seed2409 route: quay street(-22,0.13,-207), pier west railing, platform
+north railing, then ground jump -> single air jump -> mantle onto Harbour Light podium.
+No fixtures, collider changes or mid-route teleports. Arrival(-18.80,4.08,-252.83),
+time8.7750s, gain3.9500m,4 jumps,1 mantle,0 fuel, non-Flight fire+strength loadout.
+The initial route stopped at the platform's second railing; adding a real ground jump
+negotiated it. This proves one lower rooftop route, NOT access to the sheer upper lighthouse
+or every high-rise. Intermediate solid ledges are still required. Human mantle smoothness
+and broader city-route coverage remain unverified. Phase3 complete; Flight/final gates pending.
+
+
+### Movement Phase 4 — modest Flight adjustment verified, 2026-10-04
+
+Before checkpoint78e2a89. Lift16 ->14m/s; response3 ->2.5 (vertical acceleration48 ->35m/s²).
+Horizontal boost stays8; new boost acceleration14 multiplier-units/s ramps1 ->8 in0.5s.
+Flight asset ResourceCost1 ->1.1 fuel/s. Capacity6, recharge2.5/s, upgrades/progression and
+PowerUser ownership/equip gates remain unchanged; base full-fuel flight6 ->5.455s, full refill2.4s.
+Legacy PrototypeTuning constants retained. Space keeps its existing ascend role while Flight
+is active instead of consuming the new air jump. No unrelated power costs changed.
+
+Same baseline observation at120Hz: ascent29.1983 ->25.0592m (-14.176%); horizontal143.4750
+->127.9875m during startup; final horizontal72m/s unchanged, final vertical16 ->14m/s;
+fuel1.9916 ->2.1908 over239 controller ticks. Final MovementVerification.Flight33 PASS/0 FAIL,
+exit0, reproduced twice. Empty/zero-dt, airborne recharge refusal, ground recharge and bounded
+ascent/travel controls pass. City55/0 + fresh Reload5/0; FirstPerson211/0 + fresh Reload5/0,
+all exit0. Evidence flight-gates and flight-final. Bundled SDK final build0 warnings/0 errors.
+City's obsolete exact4-fuel-after2s assertion now checks configured burn precisely, retains
+empty refusal, and adds an airborne-no-recharge control. No verification tolerance widened.
+
+Phase4 complete. This measures less ascent, a real startup ramp and more fuel pressure;
+it does not prove rooftop decisions are interesting or that the nerf amount is comfortable.
+Flight/non-Flight route comparison and final regression/performance still pending.
+
+
+### Movement route visual audit — stronger acceptance required
+
+Checkpoint8f3b891 contains Phase4. Initial paired route-comparison returned26 PASS/0 FAIL,
+with8.775s non-Flight and2.050s Flight, but manual inspection of route-no-flight.png exposed
+a false-positive arrival assertion: the cylindrical Harbour Light base uses a box collider,
+and the hero stood on its invisible corner beyond the visible roof. The earlier Phase3
+route capability claim is therefore limited to physical collider traversal until corrected.
+No city collision/art changes are authorized by this task. Route waypoints are being moved
+to the center-facing approach, and acceptance now requires the entire capsule footprint
+inside the visible cylindrical podium radius. Do not use the initial route timings as final.
+
+
+### Movement Phase 5 — visible-roof route comparison PASS, 2026-10-04
+
+`route-visible-roof`:28 PASS/0 FAIL, exit0. Both routes now approach the north center
+of the actual Harbour Light podium; the whole capsule must fit within the visible cylinder
+radius6m, not its conservative box collider. Captures were inspected: hero stands on the visible
+roof. Earlier collider-only captures retained in route-comparison for audit.
+
+Same seed2409, actual street/pier/platform rails/podium, same start(-22,0.13,-207), no
+geometry changes or mid-route teleports. Non-Flight fire+strength:8.8250s,3.9500m gain,
+4 jumps,1 mantle,0 fuel, end(-14,4.08,-252.82), radial5.176m. Flight+strength:2.0583s,
+3.9500m gain,1 jump,0 mantles,1.1550 fuel, end(-14,4.08,-253.13), radial4.874m.
+Times include the same1s landing settle; fuel is summed consumption so landing recharge cannot
+hide expenditure. Horizontal waypoints are shared; Flight flies over the railings. No fun claim.
+This proves a practical lower-roof route without Flight while retaining faster aerial travel;
+it does not imply every high-rise is accessible or establish ideal traversal balance.
+
+Final regression uses new VerifyExisting entry points for Roster/Mode: same assertions and
+fresh reloads, skipping asset bootstrap routines so recovered catalogs/settings are measured
+as-is. The profiler's zero self-count was traced to macOS pgrep excluding ancestors by default;
+-af now includes its parent Editor (baseline external process guard still established exclusivity).
+Mantle interruption diagnostics use constant strings, avoiding formatting allocations on abort.
+Phase5 complete. Broad final regression and matched performance comparison are still pending.
+
+
+### Movement final regression and Flight handoff correction — 2026-10-04
+
+At source558d610, final-regression completed with exit0 for every process:
+Movement Jump116/0, Mantle36/0, Camera38/0; Backflip/Hurricane64/0; Humanoid69/0;
+Roster VerifyExisting194/0 + separate Reload3/0; Mode VerifyExisting79/0 + Reload2/0.
+All numbers are PASS/FAIL; real save and Sidekick database hashes remained unchanged.
+
+A final transition control exposed stale Flight acceleration after MoveAbility took motion
+ownership: flight-transition-control stopped at9 PASS/1 FAIL, exit1. The controller now resets
+its boost ramp when ability movement or a mantle takes over. The unchanged stronger control
+and a collision-driven Flight→mantle→Flight control pass: Flight37/0, exit0 in
+flight-transition-fixed. Existing full-speed/ascent/fuel/camera controls remain. This fixes a
+startup-ramp bypass; no power ownership, resource, collision or progression controls changed.
+First-person repeat and matched performance are still being completed at this checkpoint.
+
+Bundled SDK clean rebuild after the handoff correction:0 warnings/0 errors,
+`Verification/Movement/build-final.txt`. FirstPerson.Run repeated211 PASS/0 FAIL, exit0.
+Fresh FirstPerson.Reload5 PASS/0 FAIL, exit0; save/database hashes unchanged for all three transition-fixed processes.
+
+
+### Movement matched performance — first after run retained, investigation ongoing
+
+Source d320807. WorldProfile movement-after,3 rounds,1 generation, worldActive,
+exit0; exactly1 Editor reported throughout; real save and Sidekick database unchanged.
+Street FPS61.46/74.32/68.61; mean16.27/13.45/14.58ms; whole-frame GC1698/1719/1742B.
+Median68.61 vs baseline75.07 FPS (-8.6066%); median14.58 vs13.32ms (+1.26ms).
+This is not accepted as a clean performance pass. Script update in the separate profiled
+sample was0.704 vs0.710ms before, whole-frame allocation median1719 vs1720B; neither
+identifies a traversal cost increase. Host load averages differ and live NPC/render counts
+vary; a no-code-change repeat is running. Preserve this result regardless of repeat outcome.
+
+
+### Retained pre-movement recovery evidence — not movement acceptance
+
+The earlier recovery run produced SplineRouteVerification.Run72 PASS/0 FAIL. Its captures
+and results are now checkpointed rather than left dirty. Separate-process Spline Reload
+remains unrun in this continuation because the attached movement task replaced the queue.
+StageFramework108/0 and StagedMission443/1 result copies are retained alongside their earlier
+recovery evidence; the staged protected-civilian verifier failure is not fixed by movement.
+No shipping mission pools were enabled; mission/cloud/Phase9/final overnight gates remain.
+
+
+### Movement final evidence checkpoint — 2026-10-04
+
+Implementation source d320807; inherited recovery evidence ef4de9d. All functional gates
+listed in Verification/Movement/final-gate-summary.txt pass with actual exits/counts and
+save/database integrity. SDK clean rebuild0 warnings/0 errors. Exact tuning, route results,
+source files, test changes and remaining limits: docs/movement-foundation-report.md.
+
+Unchanged performance repeat at d320807 exited0: street79.53/77.27/61.63 FPS,
+12.57/12.94/16.23ms, GC1683/1701/1691B per frame. Median77.27FPS (+2.93%) and
+12.94ms (-0.38ms) versus before75.07/13.32, but one slow round remains. All six after
+rounds median71.465FPS/14.015ms. Do not cherry-pick the faster repeat: performance
+acceptance remains INCONCLUSIVE. No stable traversal-attributable slowdown established,
+but the original8.61% regression is not erased. Quiet-host matched recapture and standalone
+performance remain outstanding. City structure/initial camera match; live NPC state varies.
+Both after processes report one Editor; its import worker is expected. No content/detail cuts.
+Median whole-frame GC1720 before,1719 first after,1691 repeat; blocked mantle probe0B/1000
+calls. These do not prove all active traversal paths allocate nothing.
+
+Confirmed incidental Unity welcome-screen meta rewritten to its original committed bytes;
+Sidekick vendor materials/database and real save retained. Unrelated .freebuff/project-id
+change left untouched. Functional movement work is checkpointed, not a claim that the
+overnight build is finished. Henry still needs to judge double-jump strength, mantle
+smoothness, camera comfort and whether the Flight nerf is too much or too little.
+
+
+### Three-slot powers and requested jump buff — 2026-10-04
+
+User clarified the intended loadout: two combat attacks (Strength, Telekinesis, Fire, Ice,
+Darkness, Laser Eyes, Lightning, Poison) plus one F secondary (Flight, Speed, Force Field,
+Teleport). Previous two-slot description in earlier STATUS sections is historical.
+
+The current Forge UI, HUD, PlayerProgression save/load validation, PowerUser ownership/equip
+gates and SuperHeroController input now use that split. Flight retains held F and its fuel
+gate; the other three use paid F activations. Existing Sonic Slam remains available across
+Strength and Flight slots; attack-pair synergy takes priority when several pairs match.
+Teleport is a new grounded 8m blink requiring a clear capsule corridor and supported,
+walkable landing within 0.5m of starting height; blocked attempts pay nothing. Existing
+Speed/Force Field effects and Sidekick/vendor materials were not rewritten. Old two-slot
+saves migrate in memory to two owned combat powers and the former secondary, preserving
+ownership, tiers, XP and suit colors. VECTOR defaults to Fire + Strength / Flight.
+
+Requested movement tuning: ground launch8.5 ->10m/s, air jump7 ->8.5m/s; gravity24
+unchanged, one-air-jump and grounded-reset controls unchanged. At120Hz actual first rise
+2.0067m (was1.4692m), air rise1.4692m (was0.9917m), combined peak3.4758m
+(was2.4608m). Route on actual seed2409: no Flight8.8000s,4 jumps,1 mantle,0 fuel;
+Flight2.0583s,1 jump,0 mantles,1.1550 fuel, both on visible podium.
+
+Fresh sequential Unity evidence: Secondary41 PASS/0 FAIL + Reload3/0
+(`Verification/Secondary/migration-final`); existing HeroForge.VerifyExisting124/0 +
+Reload3/0 (`forge-fuel-current`); Movement Jump126/0, Flight37/0, Route27/0,
+Backflip64/0 (`movement-regression`). All exited0 and real save/Sidekick DB hashes
+matched before/after. Bundled SDK clean build0 warnings/0 errors. Retained earlier Forge
+failures: attack-slot collision repair selected Flight (11/1), fixed by combat-only repair;
+then an obsolete hard-coded Flight fuel expectation (38/1), replaced with an exact
+configured-cost assertion. No gameplay fuel gate was relaxed. The UI was visually
+inspected in `Verification/Forge/forge-menu.png`, showing all three rows at1440x900.
+Reusable RosterSetup now creates Teleport and preserves secondary roles without running
+asset setup on this recovered catalog. Final asset-default rerun pending as this note is
+written. See docs/secondary-loadout.md for player controls and remaining limits.
+
+Final asset-default rerun: SecondaryVerification.Run41 PASS/0 FAIL, exit0, and
+separate-process Reload3/0, exit0 (`Verification/Secondary/asset-defaults-final`).
+The real save and Sidekick database hashes stayed unchanged. In the Forge UI capture,
+Attack Power 1, Attack Power 2 and Secondary Power / F are visible together.
+Human keyboard feel and a new matched performance comparison remain unverified.
+
+Checkpoint `2fbd14e` contains the three-slot roster, F input, Teleport, UI, save migration
+and Hero Forge evidence. Jump tuning and movement evidence are staged as a separate
+checkpoint. Measurement clarification: standalone ground-jump peak is2.0417m at120Hz;
+the double-jump test triggered the air jump before full apex, so its first segment reached
+2.0067m. Air segment1.4692m and combined3.4758m.
+
+Final durable checkpoints: `2fbd14e` (two combat powers, F secondary, Teleport,
+Forge save migration/UI and primary verification) and `b57bbc8` (ground/air jump buff,
+updated movement controls, exact measured evidence and player-facing documentation).
+The checked-out branch is `codex/movement-foundation`. Only the pre-existing unrelated
+`.freebuff/project-id` worktree change remains uncommitted; it was not touched.
+
+## Universal climbing Phase 0 — 2026-10-04 (`codex/universal-climbing`)
+
+The branch starts from `652f7d4` and carries the user's unrelated `.freebuff/project-id`
+working-tree edit unchanged. This is source diagnosis and a before measurement, not a
+climbing implementation or a new regression pass. The next Speed/Teleport packet is
+conditional on universal climbing being finished and integrated.
+
+`SuperHeroController` is the sole player `CharacterController` movement authority. It
+has a universal grounded jump (10 m/s), one air jump (8.5 m/s), gravity 24 m/s²,
+walk/run 5.2/9 m/s before hero multipliers, limited Flight, Backflip, Speed's burst
+dash, and a bounded automatic mantle (0.25–1.8 m). Its old mantle cannot climb a
+full facade. Existing fixed-120 Hz evidence measured a standalone ground rise of
+2.0417 m, air-jump rise of 1.4692 m, and chained peak of 3.4758 m; those are
+historical source-baseline observations, not a fresh Phase 0 run. The controller
+keeps `Jumped`/`Landed`/`HeroPresentationState`; the Animator owns clips and the
+visual presentation never moves the physics root. `ThirdPersonCamera` owns both
+views, collision and aiming. Current configured pitch limits are third-person
+-85..65 and first-person -89..85 degrees.
+
+Generated `CityArt.Building` facades use solid structural BoxColliders with no
+per-building climb marker. Facade windows, bands and canopies are visual-only.
+Roofs have 0.08 m decks and 0.6 m high, 0.18 m thick solid parapets. District
+height data: Downtown 20–46 m normally / 56–84 m tall, Residential 6–13 /
+16–22 m, Docks 7–12 / 14–18 m. Actual seed-2409 generation in the baseline
+profile reported 37 Downtown, 20 Residential and 6 Docks buildings. A geometric
+static-wall probe in the existing controller is the appropriate extension point;
+moving cars, NPCs, rigidbodies and small props should be excluded. Unlimited
+climbing uses no progression resource.
+
+Fresh **before** dense-street `WorldProfile.Run` (`Verification/World/climbing-before-host`),
+one Editor, active idle hero, three rounds: 82.10/82.90/78.67 FPS and
+12.18/12.06/12.71 ms mean frame time; whole-frame GC 1676/1676/1686 B/frame.
+Median is 82.10 FPS, 12.18 ms, 1676 B/frame. This includes Editor, NPC, rendering
+and diagnostic overhead and does not measure active climbing. Its Unity exit was 0;
+an initial sandboxed launch failed licensing initialization and was interrupted
+(exit 130) before measurement. Running the installed Editor with host permission
+restored the license connection. No code or gameplay asset has changed yet.
+
+**OVERNIGHT DECISIONS:** add geometry-based climbing inside the existing controller,
+keep the existing mantle for short ledges, and use that collision-checked transition
+for roof top-out where possible. Ground contact alone refills the air jump; wall
+latch and wall jump will not. Preserve existing camera/aim and power ownership.
+
+### Universal climbing implementation checkpoint — 2026-10-04
+
+The existing `SuperHeroController` now has a geometry-based attached state, W/S
+vertical climb, A/D wall traverse, Space wall jump and Left Ctrl detach. It never
+pitches the physics root or bypasses `CharacterController.Move`. The existing
+short mantle remains; roof top-out reuses its standing-capsule and two-segment
+collision checks with separate tuning. Attacks are conservatively unavailable
+while attached through the controller input path; existing power gates remain.
+Static wide/tall mostly-vertical walls qualify without tags. Floors, ceilings,
+rigidbodies, NPCs, destructible clutter and generated props are excluded.
+
+Current asset values: vertical 5 m/s, sideways 4 m/s, additional latch reach
+0.5 m, absolute wall-normal Y limit 0.25, minimum collider height 2.2 m and
+width 1.5 m, wall-jump push 5 m/s and upward speed 8.5 m/s, re-latch delay
+0.35 s, top-out reach 2.4 m and motion speed 5 m/s. These are provisional feel
+values. Climbing does not refill the universal air jump; real downward ground
+contact does. Force Field, Flight handoff, camera-in-climb and broader regression
+controls are still pending. An existing Air animation is the conservative visual
+placeholder; Henry must judge it in play.
+
+Fresh Unity sequence and retained failures: initial fixture **exit 1, 12 PASS /
+1 FAIL** because the synthetic roof deck was mistakenly above its lip. With
+parapet-style fixture geometry it passed **21/0**. The updated pause rule passed
+in the next fixture run **22/0**, exit 0. The first generated-city run passed
+full-storey rise and sideways traverse on Downtown, Residential and Docks walls
+but failed roof top-out (**15/1**, exit 1); separate diagnostics repeated **15/1**
+twice. Exact cause: the top-out probe saw the Docks roof deck at 11.30 m while a
+solid parapet topped at 11.82 m and blocked the capsule across-path. Raising the
+centrally tuned top-out reach to 2.4 m lets the probe see that lip before the
+facade contact ends. The same actual seed-2409 generated route then passed
+**16/0**, exit 0, including Docks roof arrival at 11.38 m, Downtown tower
+106.13 m tall, and full-storey/sideways checks in all three built districts.
+Measured fixture speeds were exactly 5.000 m/s vertical and 4.000 m/s sideways
+at 120 Hz; the failed and passing logs are under `Verification/Climbing`.
+No claims yet about a complete street-to-roof route, active-climb FPS, camera
+comfort or all requested negative/regression gates.
+
+### Universal climbing expanded movement gates — 2026-10-04
+
+At core checkpoint `7b2d0a1`, expanded dedicated Unity suites ran sequentially
+with one Editor: `ClimbingVerification.Run` **36 PASS / 0 FAIL**, exit 0, and
+`ClimbingVerification.City` **21 PASS / 0 FAIL**, exit 0
+(`Verification/Climbing/expanded-initial`). The real save and Sidekick database
+hashes matched before/after both processes. The fixture measures 5.000 m/s
+vertical, 4.000 m/s sideways and 0.110 m capsule-to-wall gap while attached;
+wall jump pushes away/up and leaves the air jump unused. Both camera views
+kept the center ray aligned and avoided camera-geometry overlap in that fixture.
+Force Field activated while attached; Flight took over with one frame of fuel
+payment, and releasing Flight without movement input did not re-latch. Tiny
+clutter, a rigidbody car, floor, ceiling, a 22-degree tilted wall and an NPC
+failed to latch. A blocked overhead top-out stayed outside solid geometry;
+pause and death cleared climb state.
+
+On actual seed-2409 geometry, the hero climbed 3.750 m of a 106.13 m Downtown
+office tower, 3.792 m of a Residential terrace and 3.750 m of a Docks warehouse;
+each allowed 1.633 m of sideways movement. The Docks route began supported on
+the street outside latch range, moved into a generated wall to latch, topped
+onto its real roof, jumped off with exactly one air jump, and landed back on
+the street at (-73.23, 0.20, -136.31). This is one complete real warehouse
+route; it does not prove top-out on every roof or visual feel. Broader movement,
+camera, first-person, combat, humanoid, city and power regressions and matched
+performance remain pending at this checkpoint.
+
+### Universal climbing core regression checkpoint — 2026-10-04
+
+One Editor process at a time, with unchanged real progression-save and Sidekick
+database hashes in every manifest entry. At source `7ad8e3b`, the fresh
+`Verification/Climbing/core-regression` sequence passed Jump **126/0**, Mantle
+**35/0**, Flight **37/0**, movement Camera **37/0**, Backflip/Hurricane **64/0**
+and Camera **45/0** (all exit 0). It stopped on FirstPerson **204/1**, exit 1:
+the historical verifier tried to equip Flight as an attack, which the current
+two-attack-plus-F-secondary ownership gate correctly refused. No camera or
+climbing assertion failed. The failed log remains in the evidence directory.
+
+The FirstPerson verifier now equips Fire + Strength + Flight secondary through
+`PlayerProgression.SetLoadout` and checks all three slots on a fresh reload.
+`Verification/Climbing/first-person-fixed` passed FirstPerson.Run **211/0** and
+separate-process Reload **5/0**, both exit 0. Its following Humanoid run stopped
+at **40/1**, exit 1: an old negative control expected Fire to be unequipped
+while the new default attack loadout already equipped it. The verifier now
+establishes Strength + Telekinesis through the normal pre-session progression
+gate, then checks that owned but unequipped Fire and Ice cannot cast. The
+unchanged negative cast/payment/presentation controls passed. Fresh
+`Verification/Climbing/humanoid-fixed` passed Humanoid **70/0** and CityArt
+**31/0**, both exit 0. All rerun save/database hashes matched before and after.
+Power, mode and matched dense-street performance gates still remain.
+
+### Universal climbing final traversal controls — 2026-10-04
+
+Added real release/fall, unsupported-overhang, session-end and second generated
+building wall-jump controls. The first expanded sequence in
+`Verification/Climbing/final-controls` passed fixture **44/0** and city **26/0**,
+exit 0. The no-wall hot-path probe allocated **0 managed bytes per 1,000 calls**;
+an unsupported lip reported `inside support` and did not top out. The different
+Docks warehouse wall jump moved the hero from (-248.45, 0.17, -134.68) to
+(-249.23, 1.45, -134.68) in 0.22 s, then one air jump and ground return
+succeeded. The generated second-wall segment uses a controlled reposition
+between buildings; the first warehouse street-to-roof-and-back segment is
+continuous. A successful top-out now clears the old diagnostic blocker value.
+
+Stronger air-jump controls at the current source ran in
+`Verification/Climbing/airjump-final`: fixture **50/0** and generated city
+**26/0**, both exit 0. They spent the air jump before wall contact, proved
+that latch/wall jump did not refill it, refused immediate same-wall re-latch,
+and verified real ground contact restored it. Both processes kept the real
+save and Sidekick database hashes unchanged. The SDK source build immediately
+before this final addition had **0 warnings / 0 errors**; run it again on the
+final source. Power/mode and matched dense-street performance gates remain.
+
+### Universal climbing power, city and mode regression checkpoint — 2026-10-05
+
+One Unity Editor process at a time. In `Verification/Climbing/power-mode-regression`,
+Secondary.Run **41/0**, separate-process Reload **3/0**, HeroForge.VerifyExisting
+**124/0** and separate-process Reload **3/0** all exited 0. PowerPayoff then
+stopped at **85/1**, exit 1, because its historical fixture tried to equip
+Flight as an attack. The revised control uses Telekinesis + Lightning attacks,
+Flight secondary and the same no-synergy/paid Telekinesis checks. Fresh
+`Verification/Climbing/power-city-mode-fixed` PowerPayoff passed **89/0**,
+exit 0. City then stopped at **25/1**, exit 1: its in-memory verification hero
+listed the two test attacks but omitted the now-required secondary from its
+allowed roster. The production loadout gate correctly refused that invalid
+fixture. Adding the current secondary only to that temporary test hero made
+`Verification/Climbing/city-mode-fixed` City.Run pass **55/0** and separate-
+process Reload **5/0**, both exit 0. Mode.VerifyExisting passed **79/0** and
+separate-process Reload **2/0**, both exit 0. The exact failed and passing
+manifests/checks are retained. Every manifest reports unchanged real save and
+Sidekick database hashes before/after its process. The SDK source build after
+the verifier fixes reported **0 warnings / 0 errors**. No shipping hero roster,
+power assets, loadout gates or mode definitions were changed for these tests.
+Matched dense-street performance and final artifact audit remain.
+
+### Universal climbing presentation and performance audit — 2026-10-05
+
+`Verification/Climbing/probe-cost-final` passed ClimbingVerification.Run
+**51 PASS / 0 FAIL**, exit 0. Its no-wall geometry probe measured **0.001031
+ms/call over 10,000 calls** and **0 managed bytes in 1,000 calls** in this
+Editor. `Verification/Climbing/sidekick-regression` passed Sidekick.Run **102/0**
+and separate-process Reload **7/0**, both exit 0. It checked suit-material and
+colour-map continuity through freeze/thaw and third/first-person views. Every
+process retained the real progression save and vendor Sidekick database bytes.
+The final SDK build after the probe addition succeeded with **0 warnings and
+0 errors**.
+
+Matched `WorldProfile.Run` dense-street active-idle-hero samples all exited 0
+with one Editor, same seed 2409, 29 NPCs, city object counts, camera placement,
+1280x720 render and Ultra quality. Before (`Verification/World/climbing-before-host`,
+source `652f7d4`) measured **82.10/82.90/78.67 FPS**, **12.18/12.06/12.71 ms**
+and **1676/1676/1686 whole-frame GC bytes**; medians **82.10 FPS / 12.18 ms /
+1676 B**. First after (`climbing-after`, source `1bf5ab7`) measured
+**59.14/57.59/56.90 FPS**, **16.91/17.36/17.58 ms** and **1697/1713/1711 B**;
+medians **57.59 FPS / 17.36 ms / 1711 B**. An unchanged-code repeat
+(`climbing-after-repeat`) measured **60.46/55.30/55.27 FPS**,
+**16.54/18.08/18.09 ms** and **1686/1734/1723 B**; medians **55.30 FPS /
+18.08 ms / 1723 B**. Both after runs are materially slower; this is an
+**unresolved performance regression**, not an accepted pass. The first after
+profile's script-update marker was 0.946 vs 0.668 ms before, while Editor
+BatchModeUpdate was 8.539 vs 5.949 ms and multiple render/animation/physics
+markers and city generation rose as well. Host load differed. A general host
+slowdown is plausible but not proven; active-idle profiling never calls
+`TryClimb` without movement input. See `Verification/Climbing/performance-summary.md`
+for the exact matched evidence and limits. Real save and Sidekick DB hashes
+remain eec464258211eb2e09498061618cf57b67f63c57f77f20015e92990e616ce899
+and 21f8687dd60dcee4fdc871e5c351d8267f160fcd4e6bd6a8ceabf236df15866b.
+
+Remaining: explain or recapture the whole-frame FPS gap under controlled host
+conditions and measure active-climbing gameplay throughput; visually playtest
+latch responsiveness, vertical/sideways speed, wall jump, roof top-out, both
+camera views and whether unlimited climbing makes the city too easy. The
+generated second-wall jump is a controlled reposition between buildings;
+the first warehouse street-to-roof-and-back segment is continuous. No claim
+that every seed, roof, or obstacle shape was tested. This climbing branch did
+not alter shipping mission pools or the separate Speed/Teleport packet.
+
+### Universal climbing performance follow-up — 2026-10-05
+
+Two additional `WorldProfile.Run` diagnostics at unchanged source `1bf5ab7`
+refine the preceding assessment. A hero-inactive run
+(`Verification/World/climbing-after-hero-off`) measured **79.18/71.35/73.11
+FPS** (median **73.11**), **12.63/14.01/13.68 ms** (median **13.68**) and
+**1684/1727/1772 GC B/frame** (median **1727**). An immediately adjacent
+active-idle-hero run (`Verification/World/climbing-after-active-adjacent`)
+measured **77.41/75.71/76.74 FPS** (median **76.74**),
+**12.92/13.21/13.03 ms** (median **13.03**) and **1693/1703/1691 GC B/frame**
+(median **1693**). Both exited 0 and preserved save/database hashes. The
+adjacent active run was **6.53% below** the before FPS median and **0.85 ms
+above** its frame-time median, with script update **0.664 ms** versus **0.668
+ms** before. The severe ~55–59 FPS slowdown in the first two after runs did
+not recur under unchanged code and active-hero conditions. Host/Editor
+variability is plausible but unproven. Keep all samples: the prior observed
+slowdown is real, but a stable climbing-caused regression is not established.
+The performance gate remains **inconclusive**, especially because these idle
+samples do not measure sustained active climbing. Exact table and markers:
+`Verification/Climbing/performance-summary.md`.
+
+### Universal climbing handoff inventory — 2026-10-05
+
+The climbing branch is `codex/universal-climbing` from `652f7d4`. Durable
+checkpoints: `21fd8a5` baseline/city geometry, `7b2d0a1` movement and top-out,
+`7ad8e3b` handoffs/city route, `82fd3c7` camera and humanoid gates, `d69bf4b`
+air-jump/generated-wall controls, `1bf5ab7` power/city/mode controls,
+`693fcfb` presentation/probe/performance evidence, and `562f02b` refreshed
+Unity captures. `Verification/Climbing/changed-files.txt` lists each changed
+path relative to the base commit. Functional automation and the final SDK
+build pass, but active-climbing throughput and human camera/feel judgment
+remain open, so this is not a full performance or game-completion sign-off.
+The unrelated working-tree edits to `.freebuff/project-id` and
+`docs/secondary-loadout.md` were not staged or changed by this handoff.
+
+### Universal climbing active-city throughput — 2026-10-05
+
+The final source was extended with a paired attached-idle/ascending/idle
+sample on the **real generated Downtown tower**. `ClimbingVerification.City`
+passed **29/0**, exit 0, at `Verification/Climbing/active-city-throughput/`.
+The three 1.2-second wall-clock Editor samples measured **131.16 / 133.06 /
+139.14 FPS**, **7.624 / 7.515 / 7.187 ms/frame**, and **1502 / 1397 / 1390
+whole-frame GC B/frame**. The ascending segment rose **6.667 m** and stayed
+attached; idle segments had zero rise. Active climb was within the adjacent
+idle throughput in this scene. The hero camera changes height, the verifier
+fixes `Time.captureDeltaTime` at 1/120, and this is not the earlier dense-street
+camera sample, so broader performance acceptance remains **inconclusive**.
+The full save and Sidekick database hashes stayed unchanged. The SDK source
+build after this verifier addition passed **0 warnings / 0 errors**. The
+remaining human playtest should judge climb feel, camera framing, roof lips,
+and city difficulty; no universal all-seed traversal claim is made.
+
+## Laser Eyes presentation Phase 0 — 2026-10-05 (`codex/laser-eyes-presentation`)
+
+This branch starts at climbing checkpoint `6fcc125`. The separate Fire Blast
+redesign packet has not been worked on here. The user's unrelated
+`.freebuff/project-id` and `docs/secondary-loadout.md` edits remain unstaged.
+
+Current `LaserEyesEffect` runs the existing channeled `PowerUser` hit ray. The
+asset has **38 damage/s**, **32 energy/s gross drain**, **10 energy start gate**,
+**0.8 s post-channel cooldown**, **26 m** range, **0.1 s** damage ticks, and a
+**0.07 m** LineRenderer width. Baseline energy regeneration is 12/s, so net
+loss while held is about 20/s and a full 100-energy bar lasts roughly 5 s.
+There is one pooled beam LineRenderer in `PowerVfx` (plus 16 reusable short
+lines), lit Standard palette Red, assigned by shared material reference. It
+begins at `PowerUser.AimOrigin + direction * 0.3 m`: near the hero's generic
+head-height origin in third person, camera origin in first person. It is not
+attached to two eye transforms. `PowerUser.FindTarget` selects the real hit;
+the visible endpoint uses that exact hit point. On NPC damage ticks only, the
+effect emits three Red cube-mesh particles from the fixed `ImpactParticlePool`.
+World/prop contact has no dedicated visible flare. The historical
+`Verification/Roster/laser-beam.png` shows a thin dark line; the new baseline
+capture is retained under `Verification/LaserPresentation/before-roster-measured/`.
+No per-cast VFX GameObject, mesh or material is constructed; the pre-existing
+aiming path uses `Physics.RaycastAll`, which may allocate independently of the
+beam presentation.
+
+A new identical-source benchmark in `RosterVerificationRunner` rendered the
+1280x720 isolated 150 m fixture during a real sustained channel:
+**217.98 FPS / 4.588 ms mean**, **2050 whole-frame GC B/frame**, LineRenderers
+**1→1**, ParticleSystems **8→8**, Materials **121→121**, Meshes **1021→1021**,
+PowerVfx line pool **16→16**. This is an Editor fixture with a manual render,
+not a dense-city or standalone FPS figure. `RosterVerification.VerifyExisting`
+got **66 PASS / 1 FAIL** (exit 1) after recording that sample: its Force Field
+fixture still tries to equip a secondary as an attack. Two earlier baseline
+runs failed sooner: **1/1** on a stale 11-power count (Teleport makes 12), then
+**38/1** on benchmark camera disabling, which made `Camera.main` null. The
+roster-count control now asserts the exact 12 IDs and the benchmark keeps the
+aim camera enabled. No gameplay or beam code has changed yet. All run
+manifests retain real save/Sidekick database hashes; these failures are not
+reported as passes. The SDK source build is **0 warnings / 0 errors**.
+
+### Laser Eyes pooled beam and camera checkpoint — 2026-10-05
+
+`PowerVfx` now builds six additional Laser-only LineRenderers once per session
+beside its original beam and 16 generic lines. Shared palette-owned unlit Cream
+and Red materials provide narrow bright cores and smaller red halos; a compact
+ring/cross at the **actual `FindTarget` hit point** and two pooled cube sparks
+per 0.14 s provide contact feedback on NPCs, props and world geometry. No
+damage ray, aim math, collision, save, or other power effect was changed. The
+third-person rays start near opposite sides of the Sidekick head bone and
+converge at the real aim point. First person draws a short, lower-right
+peripheral entry and a much thinner segment along the true camera center ray;
+close-hit widths scale down. A first attempt with 0.14 m opaque halos made a
+large third-person wedge; it was rejected after inspection and narrowed to
+**0.024 m core, 0.045 m halo, 0.12 m eye separation**. A three-point
+first-person LineRenderer also made a large end-on wedge; separate straight
+segments replaced it. Captures of the revised result are under
+`Verification/LaserPresentation/visual-final-prebuff/`. Visual quality still
+requires Henry's judgment.
+
+The dedicated `LaserPresentationVerification.Run` passes **36/0**, exit 0, on
+the revised close-wall scaling. It checks real damage and off-axis refusal,
+two eye origins and exact hit endpoints, first-person center ray and safe
+lower-camera origin, near-wall interception, up/down aim, release, pause and
+death cleanup. Four repeated casts kept material, mesh, LineRenderer,
+ParticleSystem and fixed-pool counts unchanged; 1,000 direct pooled visual
+updates allocated **0 managed bytes** on the test thread. An earlier dedicated
+run stopped at **26/1** because its assertion incorrectly expected the
+first-person renderers to be disabled; the camera correctly retains them in
+`ShadowsOnly` mode. The stronger truthful shadow-only assertion passed. The
+full roster regression with the secondary-slot fixtures corrected passed
+**199/0**, exit 0, before the last close-wall visual scaling. Every manifest
+reports unchanged real save and Sidekick database hashes.
+
+The fixed-window real balance fixture (`LaserBalanceVerification.Run`) passed
+**24/0**, exit 0, at unchanged **38 DPS** Laser data. Three game-seconds on a
+stationary single criminal measured Laser Eyes **38.00 DPS** at 10 m (114
+damage, 60 net energy lost), Fire Blast **60.00 DPS** at 10 m (180 damage),
+Lightning **16.00 DPS** at 10 m (48), Poison **10.00 DPS** at 10 m (30), Strength
+**46.67 DPS** at 1.8 m (140) and basic melee **13.33 DPS** at 1.8 m (40).
+Fire is shorter-range area damage, Lightning chains, Poison continues after
+the window and spreads, and melee requires contact. This supports only a
+small Laser single-target increase; range, drain and cooldown need no change.
+The first balance run stopped at **17/1** on a duplicate Strength loadout,
+which was corrected without loosening a combat assertion. Raw measurements
+and limits are retained in `Verification/LaserPresentation/balance-fixed/`.
+
+### Laser Eyes balance and final verification — 2026-10-05
+
+The only Laser Eyes balance change is `Assets/Resources/Powers/laser-eyes.asset`
+damage **38 → 42 per second** (+10.5%). The fixed three-game-second target
+test measured **38.00 → 41.88 actual DPS** at 10 m. The 42 run also measured
+Fire Blast 45 DPS (three impacts in that window), Lightning 16, Poison 10,
+Strength 46.67 at 1.8 m, and basic melee 13.33 at 1.8 m. The earlier unchanged
+Fire test measured 60 DPS (four impacts); discrete Fire impact timing crosses
+the window boundary, so neither sample alone is a steady Fire DPS claim.
+Laser's measured net energy loss remained about **60 over three seconds**
+(32/s gross drain minus 12/s regeneration), with a 10-energy start cost,
+26 m range, 0.8 s post-channel cooldown and roughly five seconds of uptime
+from 100 energy. `LaserBalanceVerification.Run` at 42 passed **24/0**, exit 0;
+see `Verification/LaserPresentation/balance-42/`.
+
+The matched isolated 1280x720 Editor active-channel fixture measured
+**217.98 FPS / 4.588 ms / 2050 whole-frame GC B/frame before**, versus
+**230.97 FPS / 4.330 ms / 2042 B/frame after**. Host and fixture variability
+prevent a speedup claim, but this sample found no regression. Pooled renderer
+count is now seven instead of one; the after sample held **7→7** renderers,
+**8→8** ParticleSystems, **121→121** materials, **1021→1021** meshes and
+**16→16** generic lines during channeling. A separate 1,000-update visual
+loop allocated **0 managed bytes after warmup**; whole gameplay frames still
+allocate about 2 KB/frame. This is not a dense-city, standalone or hardware
+playtest benchmark. `RosterVerification.VerifyExisting` passed **199/0** and
+its separate-process `Reload` **3/0**, both exit 0, in
+`Verification/LaserPresentation/roster-42/`.
+
+Final relevant Unity checks, all one Editor process at a time, exited 0:
+`LaserPresentationVerification.Run` **36/0** on the final source;
+`FirstPersonVerification.Run` **211/0** and separate-process `Reload` **5/0**;
+`CameraVerification.Verify` **45/0**; `FeelVerification.Run` **143/0**;
+`HeroForgeVerification.VerifyExisting` **124/0** and separate-process `Reload`
+**3/0**; `CombatVerification.Run` **176/0**; `HudVerification.Run` **317/0**;
+`CityVerification.Run` **55/0** and separate-process `Reload` **5/0**;
+`PowerPayoffVerification.Run` **89/0**; `BackflipHurricaneVerification.Run`
+**64/0**. Manifests under `Verification/LaserPresentation/` preserve the
+per-run counts and unchanged real save / Sidekick database hashes. The last
+SDK build passed **0 warnings / 0 errors**.
+
+The broader sweep exposed two inherited test-contract issues, preserved as
+actual failures: Feel **78/1** initially rejected backflip input during hit
+pause; the hero now accepts Q during that specific combat pause while menu,
+death and ended-mode gates remain. Feel then passed 143/0 and the dedicated
+Backflip/Hurricane suite passed 64/0. Combat **23/1** tried backflip while its
+own input-suppressing menu was open; the harness now verifies menu-open
+refusal, closes it for the player action, then restores it. Combat passed
+176/0. HUD first stopped at **62/1**, then **287/1** and **291/1** as its old
+three-slot and charge-pip expectations encountered the actual four-slot
+attack/secondary/synergy bar. Its final positive and negative controls check
+the four slots, F secondary, Flight fuel and secondary-aware synergy; it
+passed 317/0. These intermediate failures are in the corresponding
+`final-regression*`, `backflip-contract`, `hud-*` and `combat-harness-fixed`
+directories and are not counted as passing runs.
+
+Final captures are `Verification/LaserPresentation/third-person-eye-beams.png`,
+`third-person-side.png`, `first-person-beam.png`, `first-person-close-wall.png`,
+`first-person-look-up.png` and `first-person-look-down.png`. The isolated
+test scene shows two narrow bright eye rays converging on the real target and
+a thin lower-right first-person entry joining the center ray. Human playtest
+still needs to judge beam thickness, brightness, pulse, impact satisfaction,
+first-person cleanliness and whether the small damage increase feels right.
+No dense-city visual/performance or full-game completion sign-off is claimed.
+Durable branch checkpoints are `c718ad9` (baseline), `4564ed4` (pooled
+presentation and controls), `68a16f4` (42 DPS, full regression fixes and
+dedicated verification evidence), and `82b1327` (final canonical captures
+and exact changed-file inventory). The user's
+unrelated `.freebuff/project-id` and `docs/secondary-loadout.md` edits remain
+unstaged; this branch has not been pushed.
+
+## Fire Blast visual redesign baseline — 2026-10-06 (`codex/fire-blast-visual-redesign`)
+
+This branch starts from Laser Eyes checkpoint `e40f889`. No Fire gameplay data,
+aim ray, collision sweep or damage rule has changed. The current Fire effect
+creates a sphere primitive **per cast** at the real spawn-sweep result, scales
+it to **0.35 m** (SphereCollider local radius 0.5), assigns shared
+`Palette/Fire`, adds a Rigidbody and `PowerProjectile`, then schedules the
+object for destruction. It travels at **28 m/s** and explodes via
+`CombatImpact.Blast` at its physical collision; Fire data is 45 damage,
+3 m blast radius, 20 m range, 0.6 s cooldown, three charges and 10 energy.
+The existing `FeelDirector` can emit shared pooled debris only when that
+blast touches a body/NPC; wall contact has no dedicated Fire flash/ring.
+`WorldLightingDirector` already uses capped pooled short-lived power lights.
+The sphere mesh is Unity's shared primitive; materials and meshes did not
+grow in the one-cast baseline, but the root GameObject and components were
+allocated per cast. The new presentation will keep this physics sphere
+authoritative while pooling its visual and physical instance.
+
+Fresh `FireVisualVerification.Baseline` passed **7/0**, exit 0, twice in this
+persistent project. The unobstructed side view is
+`Verification/FireRedesign/baseline-side.png`; it confirms a plain orange
+ball with no directional trail. In that side-camera 1280x720, 0.4 s isolated
+Editor sample, **158.63 FPS / 6.304 ms** was measured, with 1769 renderers,
+8 ParticleSystems, 121 materials and 1020 meshes; sampled thread allocation
+was 0 B/frame during the render loop (it excludes cast-time allocation).
+The earlier shoulder-camera sample was 209.00 FPS / 4.785 ms and is not a
+matched before/after comparator. Both manifests record unchanged real save
+and Sidekick database hashes. Human visual judgment and broader regression
+are pending.
+
+### Fire Blast pooled bolt and contact checkpoint — 2026-10-06
+
+`FireBlastEffect` now launches from a 12-slot, session-prebuilt
+`FireProjectilePool`. The root remains a 0.175 m-radius SphereCollider with
+Rigidbody gravity off and ContinuousDynamic collision; the pre-existing aim
+direction, origin overlap rejection, spawn sweep, 28 m/s velocity and
+`CombatImpact.Blast` call are unchanged. No PowerDefinition data changed.
+Each pooled root carries three renderers: a shared eight-sided compressed
+bolt mesh in `Palette/Fire`, a smaller leading Cream core using the same mesh,
+and a shared short red taper mesh. They orient with Rigidbody travel. Tiny
+travel embers use the existing fixed `ImpactParticlePool`.
+
+Four prebuilt Fire impact rings create a brief cream expansion and small
+warm flash at `Collision.GetContact(0).point`, with a bounded burst of pooled
+particles. The damage blast still happens at the original Rigidbody position
+and time. Near the first-person camera, only the visible bolt begins smaller
+and slightly below/right, converging toward the unchanged physical center
+ray. A nonalloc forward clearance check shrinks the mesh as it approaches a
+wall, without changing the sphere collider. The ring and ember count shrink
+for near-eye impacts. A close-wall launch does not request a new travel light;
+`WorldLightingDirector.ReleasePower` detaches a pooled projectile's prior
+follow light before that Transform can be reused. Shared palette materials
+and the two generated meshes are owned for one session, never per cast.
+
+The dedicated Fire verifier's most recent run passed **34/0**, exit 0, at
+`Verification/FireRedesign/close-wall-light/`. It proves prebuilt objects,
+unchanged collider/data, directional shared layers, real collision contact,
+nearby criminal damaged **1000→955** only after impact, outside-radius
+control **1000→1000**, four repeated casts with stable projectile/renderer/
+particle/material/mesh counts, first-person entry, and near-wall visual and
+physical interception. The first full FirstPerson regression after pooling
+passed **211/0** plus a separate-process **5/0** reload at
+`Verification/FireRedesign/early-first-person/`; this was before the latest
+near-eye light reduction, so a final rerun remains. The supplemental source
+build after the presentation change passed 0 warnings / 0 errors.
+
+In the same isolated side-camera 1280x720, ~0.4 s render fixture, baseline
+was **158.63 FPS / 6.304 ms** and the latest Fire run was **207.34 FPS /
+4.823 ms**; the intervening after runs varied from 168.59 to 201.87 FPS.
+This variability prevents a speedup claim. The active after frame had 1772
+renderers (baseline 1769), 8 ParticleSystems (same), 122 materials (one
+additional shared Fire VFX swatch) and 1022 meshes (two shared bolt/taper
+meshes versus 1020). Counts stayed fixed over repeated casts. The sampled
+render-loop thread showed 0 B/frame in both baseline and after; this does
+not measure Unity's whole-frame or one-time pool-build allocation.
+
+Intermediate verifier failures are retained: an initial **6/1** assumed the
+old renderer still lived on the projectile root; later **16/1** attempts used
+Cop radius fixtures that the live Heat system reconciled away. The harness
+now verifies the actual child-renderer structure and uses stable Criminal
+controls, without changing production damage or Heat logic. Captures are
+`Verification/FireRedesign/baseline-side.png`, `final-side.png`,
+`final-impact.png`, `final-first-person-launch.png` and
+`final-first-person-close-wall.png`. The close-wall view still fills with the
+nearby wall itself; Henry must judge whether the smaller bolt, short taper,
+impact and first-person visibility feel right. Full relevant regressions and
+final checkpoint commit remain pending.
+
+### Fire Blast final regression and delivery — 2026-10-06
+
+The production Fire presentation is checkpointed at `59b1371` after baseline
+`9032da9`; this branch started at Laser Eyes `e40f889`. The final source
+retains Fire's 45 base damage, 3 m radius, 20 m range, 28 m/s velocity,
+0.35 m physical diameter, 0.6 s cooldown, three charges and 10-energy cost.
+The damage event still occurs at the Rigidbody collision, and the same
+camera/PowerUser aim and close-wall spawn sweep remain authoritative.
+
+Fresh final, sequential Unity runs on the committed production source:
+- `FireVisualVerification.Run` **34/0**, exit 0.
+- `FirstPersonVerification.Run` **211/0**, separate-process `Reload` **5/0**.
+- `CameraVerification.Verify` **45/0**.
+- `FeelVerification.Run` **143/0**.
+- `HudVerification.Run` **317/0**.
+- `CityVerification.Run` **55/0**, separate-process `Reload` **5/0**.
+- `PowerPayoffVerification.Run` **89/0**.
+- `LightingVerification.Run` **31/0** (pooled power-light regression).
+- `HumanoidVerification.Run` **70/0** (shared Fire casting presentation).
+- `HeroForgeVerification.VerifyExisting` **124/0**, separate-process `Reload`
+  **3/0**.
+
+Every passing run above exited 0 and its manifest reports unchanged real
+progression-save and Sidekick database hashes. Exact checks and process
+manifests are in `Verification/FireRedesign/final-regression-a/`,
+`final-regression-b/`, `compatibility/`, and `hero-forge-compat/`.
+`Verification/FireRedesign/build.txt` records the final SDK build:
+**0 warnings / 0 errors**. `git diff --check` passed.
+
+One *extra*, pre-existing `LoadoutMatrixVerification.Run` is **0 PASS /
+1 FAIL**, exit 1. It stops at an 11-power assertion even though the current
+shipping roster contains 12, including Teleport. Its later all-pairs design
+also tries to equip secondary powers as attack slots, contrary to the current
+two-attacks-plus-one-secondary gates. It did not reach a Fire-specific check;
+its failure was not suppressed or counted as a Fire pass. The raw failed
+checks and log remain in `Verification/FireRedesign/compatibility/` and
+`Verification/LoadoutMatrix/results.txt`. Updating that full legacy matrix to
+the current role model is a separate verifier migration, not a gameplay gate
+change.
+
+Final visual captures were inspected. The side view shows a compact orange
+bolt with a red directional taper and bright leading point instead of the
+baseline ball. The wall impact shows a brief ring and pooled sparks; the
+first-person entry starts below/right of the center aim. A very close wall
+necessarily occupies nearly the whole first-person view; the near-eye ring,
+sparks and light were reduced, and the physical and visible spawn stay on the
+camera side. The automated isolated-camera performance figures above show
+no material/mesh growth across casts. The final committed-source Fire sample
+was **223.91 FPS / 4.466 ms**, versus the matched baseline **158.63 FPS /
+6.304 ms**; after runs varied from 168.59 to 223.91 FPS, so this does not
+establish an FPS gain or a dense-city performance sign-off. Henry still
+needs to judge the bolt silhouette, trail length, explosion punch,
+first-person visibility, and clutter when firing repeatedly in a real city
+scene. No push was made;
+the user's `.freebuff/project-id` and `docs/secondary-loadout.md` edits
+remain unstaged and unchanged.
+
+The durable Fire branch checkpoints are `9032da9` (measured ball baseline),
+`59b1371` (pooled bolt, camera and impact presentation) and `55e3ffe`
+(fresh regression manifests, captures, build result, exact changed-file
+inventory and preserved optional verifier failure). The Fire presentation
+packet is implemented and its requested verifiers are complete; the legacy
+Loadout Matrix migration and human visual judgment remain open.
+
+
+## Phase Shift audit — 2026-10-08 (`codex/phase-shift-secondary`)
+
+Started at `170350b`, preserving pre-existing `.freebuff/project-id`,
+`docs/secondary-loadout.md`, and `ProjectSettings/SidekickToolDownloaderAutoShown.txt`.
+Current content has eight combat powers and Flight/Speed/Force Field/Teleport secondaries.
+ProgressSave v1 stores HeroId, PowerA, PowerB, SecondaryPower and suit colours in
+HeroLoadout. ValidateLoadout currently prefers Flight; all three hero assets expose it.
+Runtime Flight references remain in controller fuel/movement, camera/presentation, HUD,
+Sonic Slam and historical verifiers. No current traversal requirement needs Flight: jump,
+double jump, mantle and climb are universal. Retain Flight runtime/assets; replace its
+hero-roster references with Phase Shift, update content setup and migrate through
+PlayerProgression validation + normal Save, preserving unrelated profile fields.
+
+Speed is a damaging short burst through the existing controller, Teleport requires a
+clear standing capsule/path and supported destination, Shield absorbs finite capacity.
+CityNpc melee and Gunner releases both call WorldSession.DamagePlayer; Gunner is a
+committed hitscan shape, not a physical hostile projectile. Kill plane uses unblockable
+damage. Phase should filter this authoritative path, stop channels, block activation
+and melee/synergy entry points, and ignore only NPC collider pairs. No global controller
+disable, new movement controller, health store, or material instances are needed.
+HUD already reads the secondary definition; F uses PowerUser.UseSecondary. First-person
+uses ThirdPersonCamera and view-aware aim. Existing shared palette and pooled line
+geometry can provide an outline/echo with separate peripheral first-person placement.
+Implementation, migration and all fresh verification are pending. Added a matched dense
+combat baseline harness before changing gameplay; no performance result yet.
+
+Phase 0 execution limitation: sequential baseline launcher refused because the user's
+Editor already owns this project. CLI confirms the Editor has no Pipeline package/live
+connection. Licensing startup resolved a Personal entitlement; no second Editor was
+started, no process killed and no open scene closed. Baseline has NOT run.
+Initial evasion source extensions compile with the Unity SDK: 0 warnings/0 errors.
+They are inactive until Phase Shift content is added. No runtime PASS is claimed.
+
+
+## Phase Shift implementation checkpoint — 2026-10-08 (runtime BLOCKED)
+
+Foundation commit: `270ad4b`. Current source implements PhaseShiftEffect + per-player
+PlayerPhaseShift; PowerUser owns activation/payment and incoming evasion before Shield.
+Data: .75s, 2 charges, 5s recharge, .2s base cooldown (existing hero cooldown multiplier
+applies), zero energy, no upgrades. Phase blocks new PowerUser actions, basic/Strength
+melee, Hurricane and synergy before payment; stops Laser and invalidates pending paid
+melee windups. Climb detaches without resetting air jump or vertical velocity; relatch,
+mantle, Speed and Teleport are refused while active. Existing dash/backflip/pound/mantle/
+synergy prevent activation. An existing shield drops on accepted activation.
+
+NPC collider pairs only are ignored, including newly spawned actors; pre-existing
+ignores are not owned or restored. CharacterController stays enabled. Exit searches
+world-swept free positions and recorded safe history; no direct transform teleport.
+If no safe position exists, it restores collisions and reports UnresolvedRecoveries;
+this hard crowded/invalid-geometry case is NOT verified and remains an acceptance risk.
+World geometry stays solid throughout. Ordinary damage goes through the original
+DamagePlayer→AbsorbIncoming path and becomes zero; unblockable/kill-plane bypass it.
+Death/disable/session completion clear evasion and owned collision ignores.
+
+Presentation is a cached outline, 3 moving echoes and 2 first-person peripheral lines
+with shared palette materials. Sidekick renderers/materials are untouched. No aim,
+FOV, roll or post-processing changes. Visual readability is NOT yet inspected.
+
+All three hero assets replace selectable Flight with Phase Shift. Flight implementation,
+asset, ownership history, fuel/camera and legacy Sonic Slam remain. Save version stays1;
+ValidateLoadout prefers Phase Shift and immediately saves repaired selections through
+normal Save. Other profile fields are untouched by this migration. Setup code follows
+the same roster. No user-authored secondary-loadout documentation was overwritten.
+
+Dedicated PhaseShift Run/Reload now defines fresh/migration, damage/real Rusher/Gunner,
+wall/floor/ceiling, NPC overlap/spawn/restore, resource, offensive refusal, Laser stop,
+windup cancellation, double jump, pause/death/kill-plane/teardown, FP aim, Speed/Teleport
+comparison, fixed-pool growth and dense combat controls. Gunner uses a committed hit
+shape, so a physical hostile projectile control is not applicable to current code.
+Secondary/Roster/Forge/FirstPerson/Climbing assumptions updated. Legacy Flight regression
+uses explicitly labelled IN-MEMORY scoped roster fixtures, retaining original equip/
+ownership/payment controls; no production gate bypass. Historical LoadoutMatrix still
+assumes 11 powers in two undifferentiated slots and remains a separate known stale suite.
+
+Actual execution: SDK source build 0 warnings/0 errors, `git diff --check` clean.
+Unity runtime has NOT launched for this task: existing user Editor PID55649 owns this
+project and has no Pipeline/live-control connection. Sequential launcher refused before
+spawning another Editor, twice. Licensing startup did resolve a Personal entitlement;
+this is an Editor-contention blocker, not the historical license198 failure. Evidence:
+`Verification/PhaseShift/source-build.txt`, `runtime-blocked.txt`. Launcher now prints
+only process IDs instead of full Editor command lines (which can contain credentials).
+No fresh runtime PASS/FAIL counts, no reload result, no performance measurements and
+no captures exist. Baseline code at270ad4b predates content activation; a true before/after
+measurement remains outstanding. Running Baseline on the final tree measures an inactive
+Phase control, NOT a pre-change build. Do not relabel that as the historical baseline.
+
+Next: after the user saves/closes Unity, run dedicated Run + separate Reload; investigate
+failures without weakening controls. Then Secondary, Roster.VerifyExisting + Reload,
+HeroForge.VerifyExisting + Reload, Combat, FirstPerson + Reload, Camera, Movement.Jump
+and .Mantle/.Camera, Climbing, HUD, Mode + Reload. Roster includes Shield and Speed;
+Secondary covers Teleport; Phase adds direct comparisons. Recover a matched pre-content
+baseline safely and measure final dense combat. Capture and visually inspect Phase in
+both views. Full report/handoff: `docs/phase-shift-report.md`. Task NOT complete; no
+shipping mission pool, vendor asset/database, difficulty or render pipeline changes.
+
+Durable Phase Shift source/content checkpoints: `270ad4b` and `eb6e97e`.
+Full 17-point report and exact file inventory: `docs/phase-shift-report.md`.
+Runtime execution remains blocked by the open user Editor; source checks only.
+
+## Four-power visual polish Phase 0 — 2026-10-08 (`codex/power-polish-dark-lightning-poison-shield`)
+
+Started at `c2e4b6a` with the pre-existing `.freebuff/project-id`,
+`docs/secondary-loadout.md` and `ProjectSettings/SidekickToolDownloaderAutoShown.txt`
+unchanged. Current Unity Editor is open but the project lacks the Unity Pipeline live
+connection; a second batch Editor cannot safely run. These are source and historical
+capture findings, not a fresh Play Mode measurement. Historical images inspected:
+`Verification/Roster/darkness-rooted.png`, `lightning-chain.png`, `poison-spread.png`
+and `force-field.png`. Fresh day/night and first-person before captures remain blocked.
+
+Darkness gameplay roots one aimed NPC for data Duration and deals data Damage. The
+current RootedLook redraws four lit `PowerVfx` arcs from a 0.75 m ground spread every
+0.3 s. The archived capture shows dark, long lines near the target, with weak contrast
+against the street and no clear body restraint. A redraw line may remain for 0.05 s
+after the root ends. The root and off-target controls are in RosterVerification.
+
+Lightning gameplay records the exact ordered LastChain with hostile/LOS/MaxArcs gates.
+All six existing visual arcs use the same 0.08 m width, duration and lit palette
+material. The historical image shows a uniform dull zigzag; the first target does not
+read as the dominant strike. The Roster suite already asserts order, damage, skipped
+civilian/walled/outside/seventh targets and one line per actual strike.
+
+Poison applies a small burst, then only three tiny shared particles per real 0.5 s
+DoT tick. Spreads use one thin, lit green arc per actual chosen recipient. The
+archived capture shows a nearly invisible long green line and little target status.
+Generation/count/damage/expiration controls exist in the Roster suite.
+
+Force Field uses three arbitrary rotating circles around the physics root, each lit
+blue. Absorb has no source direction or visible ripple; break has a larger burst,
+expiry merely hides the rings. The historical capture does not visibly show the
+barrier from its camera pose. First-person uses the same root-owned rings, which can
+interfere with near-eye reading. Existing Roster checks exact capacity, break,
+expiry, unblockable bypass and rings active only while raised.
+
+`PowerVfx` has 16 transient pooled lines, plus the separately pooled Laser renderers.
+ImpactParticlePool is fixed per session; CityMaterials owns shared lit/unlit palette
+swatches. First-person ThirdPersonCamera hides only renderers under the hero's visual
+root; root-owned shield lines stay visible. Gameplay values and power assets are
+unchanged at this audit. No new FPS/GC/object count or visual PASS is claimed.
+
+### Darkness restraint presentation checkpoint — 2026-10-08
+
+`StatusPowerVfx` now builds a fixed 8-slot × 4-line Darkness restraint pool and a
+32-slot Poison cue pool per session. The pool reuses shared unlit palette swatches;
+no geometry/material is created per cast or status tick. Each rooted target leases
+close helical navy bands with thin lighter edges, and the aimed cast adds one brief
+snap from the view-aware origin to the real target. Root/death/disable releases the
+lease immediately; the underlying Root/Damage rules and power data are unchanged.
+The 8-root pool can miss if more than eight simultaneous targets are rooted; this
+must be observed in runtime stress and is not treated as passing. SDK build is
+0 warnings/0 errors; no Unity runtime result or fresh capture yet.
+
+### Lightning strike hierarchy checkpoint — 2026-10-08
+
+The existing MaxArcs/target/LOS/damage loop is unchanged. Each actual chain step
+now renders one unlit core plus the same cached bent geometry as a brief blue
+residual path. The first strike is wider/cream with a larger pooled particle pop;
+chain widths and pops shrink in order. First-person visuals begin just right/below
+the eye while gameplay ray/target selection stays unchanged. No arc is emitted for
+a skipped target. VisualStrike instrumentation records the actual target/order;
+Roster controls now assert that record and 2 bounded lines per real hit. PowerVfx
+prewarms shared Blue/Leaf swatches at pool setup. SDK build 0 warnings/errors;
+visual order, camera obstruction and FPS await Play Mode inspection.
+
+### Poison contamination presentation checkpoint — 2026-10-08
+
+`Poisoned.Apply` leases one bounded organic waist cue per actual poisoned NPC from
+the status pool. Each real DoT tick pulses that cue once; death/expiry/disable
+releases it. The existing one-per-recipient spread loop now renders a short unlit
+wisp toward each real chosen target and records a bounded visual count; nonrecipients
+get none. All damage, spread radius/count/order/generation and Heat logic remain.
+The existing Roster controls add tick-to-pulse and actual-recipient visual checks.
+SDK build 0 warnings/errors. Actual night/first-person readability and pool-cap
+behavior require the pending Unity run.
+
+### Force Field shell and impact checkpoint — 2026-10-08
+
+`PlayerShield` now owns a fixed five-circle shell, one reusable local hit ripple,
+and two restrained first-person peripheral lines. All use shared unlit palette
+materials. An intersecting CityNpc attack primes the actual source side only
+when a shield is raised and Phase Shift is not blocking the attack; otherwise
+the pre-existing generic damage path gives a forward fallback. Real absorbed
+damage animates the local ripple, capacity changes line weight, depletion makes
+an immediate bright break/pop, and natural expiry tapers line width over 0.24 s.
+The shell is hidden from the first-person eye while the peripheral cue remains;
+after break its cue persists only for the short hit response. Shield capacity,
+damage routing, unblockable bypass, charges, cooldown and duration are unchanged.
+Roster controls now also check root lease release, exact ordered Lightning
+visual targets, poison pulse/spread counts, and shield ripple on real vs.
+unshielded damage. The Poison pulse baseline is captured before the first cast.
+SDK source build: 0 warnings, 0 errors; `git diff --check` clean. Unity runtime,
+night/first-person captures, pool stress and dense-scene performance remain
+unverified while the user's Editor owns this project without a live connection.
+
+### Four-power focused visual verification — 2026-10-10
+
+The Editor became idle. Fresh `RosterVerification.VerifyExisting` passed 212/212
+with 0 failures, and separate-process `Reload` passed 3/3 with 0 failures
+(`Verification/PowerPolish/roster-20261010/manifest.json`). The first focused
+visual run failed at repeated Darkness cast 3 (28 PASS, 1 FAIL) because its
+stress fixture spent all hero energy without refilling. This was a verifier
+setup error, not evidence of a Darkness gameplay failure. The fixture now
+refills through the existing power clock for stress only and waits for every
+short-lived line to clear between camera/lighting samples. Subsequent focused
+runs passed; latest `PowerPolishVerification.Run` is 133 PASS, 0 FAIL, exit 0,
+with unchanged personal save and Sidekick DB hashes
+(`Verification/PowerPolish/captures-20261010-r6/manifest.json`).
+
+Final captures under `Verification/PowerPolish/` include day/night × third/first
+for each power, Force Field active/hit in both views, and
+`darkness-night-city-third.png` against actual dark buildings. These are
+screenshots for human assessment, not an aesthetic PASS. Image inspection found
+the early Lightning first-person capture contained a previous third-person
+bolt still within its 0.35 s lifetime. The final verifier confirms all transient
+lines are clear before each view change. Darkness's near-eye activation snap
+was shortened; its body accent and Poison's organic status ring were thickened
+for night. First-person Lightning uses a shorter, restrained near-eye ribbon;
+the first target remains the real first hit. Force Field is a five-circle
+barrier in third person and brief peripheral lines in first person. The city
+night Darkness capture shows a close restraint, though the target is small at
+the authored gameplay camera distance; Henry still needs to judge density and
+readability in motion.
+
+Warm-to-12-repeat focused resource measurements (all in Unity batch Play Mode):
+Darkness, Lightning, Poison each held materials 113→113, meshes 1018→1018,
+GameObjects 4188→4188, renderers 1968→1968, with 0 new status-pool misses and
+16 fixed transient lines. Force Field held materials 111→111, meshes 1018→1018,
+GameObjects 4100→4100 and renderers 1889→1889. The focused suite is an isolated
+floor for equal-angle captures and resource stability, not a dense-city FPS
+benchmark. A matched pre-change FPS/frame-time baseline and broad regressions
+are still outstanding. Historical Roster screenshots are not a matched
+before/after night or first-person baseline.
+
+### Four-power final source regressions — 2026-10-10
+
+After checkpoint `b3d98f1`, the final `RosterVerification.VerifyExisting` again
+passed 212/212 and its separate `Reload` passed 3/3
+(`Verification/PowerPolish/roster-final-20261010/manifest.json`). Sequential
+regressions passed Combat 176/176, FirstPerson 211/211 and separate Reload 5/5,
+Camera.Verify 45/45, and Feel 143/143
+(`Verification/PowerPolish/regression-a-20261010/manifest.json`). HeroForge
+VerifyExisting passed 136/136 and separate Reload 3/3. The initial HUD run
+reached 62 PASS and 1 FAIL: its historical default-loadout test demanded a
+fourth synergy slot although the current Fire + Strength + Phase Shift default
+resolves no synergy. The HUD test now checks the actual catalog resolution,
+expects three slots when no synergy exists, and explicitly refuses a phantom
+synergy activation; its real synergy-present controls remain. Fresh HUD rerun:
+308 PASS, 0 FAIL (`Verification/PowerPolish/hud-rerun-20261010/manifest.json`).
+World city verification passed 57/57 and separate-process Reload passed 3/3
+(`Verification/PowerPolish/world-20261010/manifest.json`). These suites used
+isolated saves; launcher manifests report unchanged personal save and Sidekick
+database hashes. Dense-city profiling, matched pre-change performance evidence,
+and Henry's in-motion visual judgment are still pending.
+
+### Four-power profiling and capture completion — 2026-10-10
+
+The optional city frame fixture initially failed after 131 PASS / 1 FAIL when
+it disabled its camera then looked it up again through `Camera.main` (which
+returns no disabled camera). It now retains that reference locally. The final
+focused `PowerPolishVerification.Run` completed 134 PASS / 0 FAIL, exit 0
+(`Verification/PowerPolish/captures-final-20261010-r2/manifest.json`). Its
+real-city night comparison at 1280×720 with a fixed camera measured 76.30 FPS
+and 13.106 ms/frame idle before Darkness, versus 73.96 FPS and 13.520 ms/frame
+while one real root remained active: -2.34 FPS / +0.414 ms, with active
+renderers 1750→1754, particle systems 8→8, loaded materials 109→112. Those
+three materials are session pool swatches resolved at first use, not per-cast
+material instances; 12 subsequent Darkness casts kept material count stable.
+This short active-vs-idle sample is not a matched old-code vs new-code result.
+
+Tagged `WorldProfile.Run` on source checkpoint `ee5a3c4` exited 0 and recorded
+populated Free Play (29 NPCs, 3 Heat, seed 2409) street samples 83.55/83.57/
+84.78 FPS, 11.97/11.97/11.80 ms mean, 12.75/13.28/12.54 ms p95, and
+1658/1669/1654 whole-frame GC bytes. Median street FPS is 83.57 and median
+mean frame time 11.97 ms. Evidence:
+`Verification/World/power-polish-final-20261010/results.txt`. The profiler is
+batch Editor Play Mode with idle parked hero at 1280×720, not standalone
+performance or a before/after VFX benchmark. Historical city samples in STATUS
+ran on different revisions and host conditions, so no causal FPS delta is
+claimed. Final SDK build: 0 warnings, 0 errors.
+
+Full eight-part visual/pooling/test/performance/human review report:
+`docs/power-polish-report.md`. No mission pools were activated and no Sidekick
+vendor material/database change was made. Henry's in-motion appearance review,
+especially night Darkness density, chain timing, Poison tick clarity and shield
+first-person distraction, remains open.
+
+Durable four-power checkpoints: `3bad058` audit; `cc31669` Darkness pool;
+`6e96bd3` Lightning; `9dabfc0` Poison; `9fb75f6` Force Field; `b3d98f1`
+view/night verifier and capture fixes; `ee5a3c4` HUD control; `6d96df6`
+final captures, exact regression manifests, tagged city profile and full report.
+The branch has no push or shipping-pool activation. User-authored local changes
+remain outside these commits.
+
+## Final integrated-power presentation pass — Phase 0 and Telekinesis checkpoint, 2026-10-10 (`codex/power-polish-final-pass`)
+
+Started at `75a0518` with pre-existing changes to `.freebuff/project-id`, the Cartoon FX welcome-screen meta, `docs/secondary-loadout.md`, and an untracked Sidekick downloader marker preserved. Actual content has eight combat powers (Strength, Telekinesis, Fire, Ice, Darkness, Laser Eyes, Lightning, Poison) and four selectable secondaries (Speed, Teleport, Force Field, Phase Shift). Phase Shift and Teleport are both integrated, so neither was recreated. Flight remains in legacy assets/runtime and historical test paths, but is absent from all three shipping hero secondary lists and is outside this visual pass. Speed data is still a 9 m / 0.18 s damaging dash; no balance data changed.
+
+Source and archived-image audit before edits (not fresh current-branch captures): Strength had immediate physical hit/debris, Fire a comet and impact, Ice a freeze/shatter geometry, Darkness close restraints, Laser a two-eye channeled beam/contact, Lightning ordered branching hits, Poison target ticks/spread, Force Field a persistent shell/hit/break. Their activation/active/payoff states are represented, although in-motion readability still requires a human. Telekinesis had correct real-body hold/throw physics but no selected-object rings, hero-object connection, directional throw trail or wall-contact visual; archived `Verification/Presentation/FirstPersonVerification.Run/hero-{third,first}-telekinesis.png` shows bare cubes and is historical, not a matched before capture. Speed had an orange root TrailRenderer and step particles with no velocity-shaped visual or distinct stop. Phase Shift had a narrow front-plane outline, three cached echoes and two first-person edges, but a side view could lose the silhouette and entry/exit lacked a boundary pulse. Teleport instantly relocated through the existing clear-path check but had no departure/arrival pop beyond generic cast animation. Current PowerVfx has 16 transient pooled lines plus fixed Laser renderers; Feel particles have eight pooled systems; CityMaterials caches shared palette swatches. No current-build before screenshots or matched before-polish performance sample were captured before source edits.
+
+Telekinesis now leases five fixed LineRenderers on first real grab: two orbiting target-local rings, one restrained hero-to-object tether, one traveling connection pulse and one sampled trail following the actual thrown Rigidbody. First-person origin is offset right/down from the eye and the tether ends on the object's side, away from the crosshair center. Safe release clears the lease; paid second-click throw retains the real `TelekinesisEffect.Throw` impulse and adds a release burst; the first real `ThrownProp` collision, including a wall/ground contact, produces the payoff at the actual contact point. No physics, target, charge, cooldown, damage or resource values changed. PowerPayoff checks now assert fixed renderer count, real body tracking and exact impact point. Its first fresh Unity run: exit 1, **96 PASS / 1 FAIL**, stopped on a pre-existing Flight-secondary expectation in the removed Orbit Throw control. The control was repaired to explicitly equip shipping Phase Shift while retaining its no-synergy/no-cooldown negative assertion. Fresh rerun: exit 0, **99 PASS / 0 FAIL**, `Verification/PowerPolishFinal/telekinesis-gate-20261010-r2/manifest.json`; personal save and Sidekick database hashes unchanged. Unity-bundled SDK source build after all current edits: 0 warnings / 0 errors. The Telekinesis visual itself still needs new captures and human review.
+
+Speed, Phase Shift and Teleport source presentation edits are in progress and not yet checkpointed or runtime verified here. The initial Unity CLI status and `pgrep -af` check could not establish Editor state; a process-name inspection showed Unity Hub but no Editor, and the successful PowerPayoff batch confirms one safe Unity process ran. Future suites remain one process at a time. The roster-wide final regression, same-scene FPS/frame-time comparison, dense combat clutter test, new before/after captures, and human aesthetic/comfort judgment are outstanding. No shipping mission pool or vendor material/database change was made.
+
+### Speed, Phase Shift and Teleport checkpoint — 2026-10-10
+
+Speed's single broad orange TrailRenderer was replaced by a fixed 12-LineRenderer pool of short side streaks. Each streak direction and intensity follows measured CharacterController displacement during the existing 9 m/0.18 s dash; capped short extensions make the path legible from the gameplay camera. Start/stop particle snaps are brief and there is no teleport-like disappearance. The existing hostile-only pass-through damage, range, collision, payment and timing are unchanged. Phase Shift retains the original collision/damage rules and cached echoes, but now has a slimmer front/side silhouette, a short entry/exit boundary pulse, and the original peripheral first-person cue. Side-profile visibility no longer depends on viewing a single flat plane. Teleport's successful clear-path relocation now leaves two brief local pooled pops at actual departure/arrival positions, with no connecting trail. A blocked teleport emits neither. Legacy Flight received no visual work.
+
+First Phase Shift capture review found an oversized outline in its old one-metre camera fixture and an NPC obscuring the first-person image. The outline/pulse were tightened and the capture fixture was moved to a clear floor area using the real shipping camera distance. Fresh muted rerun passed `PhaseShiftVerification.Run` **142/0** and separate-process `Reload` **3/0** (`Verification/PowerPolishFinal/phase-muted-20261010/manifest.json`). New inspected captures are `Verification/PowerPolishFinal/After/phase-shift-{third,first}.png`: third person shows a bounded purple ghost outline around the visible hero; first person shows only side edges and leaves the image center clear. The dense fixture capture is also retained. These still need human judgment in motion and actual city clutter.
+
+Earlier sequential runs on the first Speed/Phase/Teleport source passed Phase Shift 142/0 + Reload 3/0, Secondary 43/0 + Reload 3/0, and Roster 213/0 + Reload 3/0 (`Verification/PowerPolishFinal/secondary-gates-20261010/manifest.json`). The later capture-enabled muted runs passed Roster 214/0 + Reload 3/0, Secondary 43/0 + Reload 3/0 and PowerPayoff 99/0 (`Verification/PowerPolishFinal/visual-captures-20261010/manifest.json`), all exits 0, save/database hashes unchanged. AudioListener muting was limited to batch verification processes through `OP_VERIFY_SILENT`; each log confirms it, and ordinary Editor/game audio is unchanged. Source build after the follow-up presentation edits remains 0 warnings/0 errors. Capture inspection then found Telekinesis still read orange like Fire and Speed's short streaks were faint at this camera distance; Telekinesis was switched to existing Cyan palette and the Speed line length was increased using actual displacement. These last two adjustments are not in the cited Unity runs yet. `Verification/PowerPolishFinal/After/phase-shift-*` is current; Telekinesis/Speed final captures and the broad regression/performance sweep remain pending.
+
+### Final consistency source checkpoint and fresh sweep — 2026-10-10
+
+Telekinesis now uses the shared Cyan VFX swatch, with larger target-local rings for distant selection and thinner first-person tether/pulse widths. Speed's fixed streaks extend up to 1.6 m according to actual dash displacement for readable longitudinal motion. No balance, aim, damage, cooldown, resource, target-selection or save value was changed. The capture fixtures now record real Telekinesis hold/throw/impact from both views, a mid-dash Speed frame, and one successful Teleport departure/arrival frame. The Roster Darkness last-charge fixture also repositions its actors after live AI attack controls and asserts the intended target is acquired before the last-charge cast. An initial final-capture attempt failed there after 27 PASS / 1 FAIL; its saved evidence did not diagnose the exact aim state. A diagnostic rerun passed 214/0, and the controlled final rerun passed Roster **215/0** plus separate Reload **3/0**. PowerPayoff passed **99/0** (`Verification/PowerPolishFinal/final-captures-r2-20261010/manifest.json`). Thus the failed historical attempt is not counted as a pass.
+
+Fresh sequential broad regressions on this source passed Combat **176/0**, FirstPerson **211/0** plus Reload **5/0**, Camera **45/0**, Feel **143/0** (`Verification/PowerPolishFinal/regression-a-20261010/manifest.json`); HeroForge **136/0** plus Reload **3/0**, HUD **308/0**, Ice **34/0**, Mode **79/0** plus Reload **2/0**, and focused Darkness/Lightning/Poison/Force Field **134/0** (`Verification/PowerPolishFinal/regression-b-20261010/manifest.json`). FireVisual passed **34/0** (`Verification/PowerPolishFinal/gallery-and-profile-20261010/manifest.json`). That same batch then stopped on Humanoid after 24 PASS / 1 FAIL because its legacy six-second Flight fuel assertion ran in a Phase Shift loadout. The repaired Humanoid test verifies the unequipped Flight fuel gate and definition-based ground recharge; scoped legacy Flight positive consumption is already covered by HeroForge. Fresh Humanoid rerun passed **71/0**; PhaseShift baseline dense-combat control passed **22/0** (`Verification/PowerPolishFinal/humanoid-recheck-20261010/manifest.json`). All cited successful runs exited 0, with unchanged personal save and Sidekick database hashes. Source build and current-tree city profile are pending after this entry.
+
+The current Phase Shift active dense fixture measured **84.27 FPS / 11.866 ms mean**, 0 whole-frame GC B/frame with 18 enemies, 1888 renderers, 1019 meshes, 109 materials and 22 particles (`phase-muted-20261010`). The same final-source fixture's separate no-Phase control measured **73.93 FPS / 13.526 ms**, 0 B/frame, 18 enemies, 1888 renderers, 1019 meshes, 109 materials, 22 particles (`humanoid-recheck-20261010`). Different sequential Editor processes and runtime conditions mean this is not evidence of a Phase performance gain or an old-code/new-code comparison. The repeated-Phase resource control passed without material/mesh/renderer/object growth. The current-tree populated-street `WorldProfile.Run` passed **1/0**, exit 0 and unchanged save/database hashes (`Verification/PowerPolishFinal/world-profile-20261010/manifest.json`). Its three street samples with 29 NPCs and a parked hero were **76.44/80.02/78.89 FPS**, **13.08/12.50/12.68 ms mean**, and **1783/1628/1629 whole-frame GC B/frame**. This is not an active mixed-power stress sample. The previously measured same-city Darkness idle/active short comparison remains in the earlier section; no matched pre-polish source benchmark exists. Static capture review and automated first-person controls cannot replace Henry's in-motion comfort/readability judgment. The final Unity SDK source build passed **0 warnings / 0 errors**. No shipping mission pool was enabled.
+
+Final consistency source checkpoint: `457b0ed` (Telekinesis/Speed capture and gate controls, palette/shape adjustment, Humanoid fixture, this verification status). The full per-power visual inventory, new gallery, exact source list, first-person/pooling/performance limits and five remaining visual opportunities are in `docs/power-polish-final-report.md`. Final verification evidence checkpoint follows. Henry's visual sign-off remains open; this is not a finished-game claim.
+
+Final verification checkpoint: `8ae652a` (fresh 12-power screenshot gallery, exact passing and failed-attempt manifests, performance observations, and `docs/power-polish-final-report.md`). Source checkpoints for this pass are `5f3cd0a`, `c8ffd3d`, and `457b0ed`; evidence checkpoint is `8ae652a`. The four pre-existing user-authored working-tree items remain untouched. No push was performed.
+
+Final static image inspection found two important readability limits: the Strength punch-impact screenshot mostly presents the hero and real hit cube without an obvious burst, and the wide Teleport paired-endpoint screenshot makes its two blue pops small. The associated mechanical checks passed, but these captures cannot justify calling either payoff visually accepted. They are explicitly tracked for normal-camera human play in `docs/power-polish-final-report.md`.
+
+## Animation correction pass — 2026-10-16 (`codex/animation-corrections`)
+
+Started from `84e8409` on `codex/mixamo-animation-integration`, then created the requested branch in the persistent recovery project. Existing user changes to `.freebuff/project-id`, the Cartoon FX welcome-screen meta, `docs/secondary-loadout.md`, and the Sidekick downloader marker were not staged. Existing generated Verification files were already dirty; fresh run manifests were written under `Verification/AnimationCorrections/`. No Sidekick vendor material, prefab, or database was edited. Unity 6000.6.0f1 licensing was available: the targeted asset update exited 0. Its log has no C# errors, but does contain existing UAC serialization/AppDomain analyzer warnings and Metal tessellation shader compiler messages, so this is **not** a 0-warning/0-error build claim.
+
+The shared controller now maps RMB to the original spinning `Hurricane Kick.fbx` and the second E combo tap to the separate `X Bot@Martelo 2.fbx` state. The first E tap remains Punch; the existing 0.9 s combo expiry restarts a later E at Punch. Both kicks still use the same authoritative Strength/basic-melee charge, cooldown, damage and impulse path; independent start/impact events and records prevent either action from reporting the other's gameplay impact. Hurricane timing returned to source start 0.333 s, impact 0.933 s, playback 2x; Martelo uses 0.05/0.5 s at 1.5x. Both yield the existing 0.300 s paid windup. Audio and HUD subscribe to both distinct kick events. No combat balance asset changed.
+
+Climb presentation now turns only the humanoid pose pivot to the detected outward wall normal, which puts this imported ladder take's backwards-facing chest into the wall. A retained normal ignores variations under 3 degrees and the visual yaw eases toward larger changes; the CharacterController/root and camera are untouched. In the five-direction fixture, the measured chest-to-wall dot was 0.997 north, 0.997 south, 0.966 east, 0.961 west, and 0.961 diagonal; upward, sideways, and downward checks remained attached without a 180-degree frame flip. Top-out, detach and generated-city climb controls also passed. Civilian alarms still set real flee destinations and the NPC moves; the runtime no longer selects Terrified/Panic states, accelerates their gait, or applies the procedural scared lean/flail/head turn. The unused Terrified FBX remains in Assets, while its tuning reference is null and its controller state is removed. The civilian AI/path perturbation data was not changed.
+
+The Landed(float) gameplay event is retained, with measured peak-to-contact drop, airtime and pre-impact downward speed recorded on the controller before the event. Both the full Humanoid Land clip and visual squash now require impact at least 3 m/s **and** either drop at least 1.5 m or impact at least 12 m/s. Real 120 Hz platform-walk controls measured: curb 0.150 m / 3.2 m/s / 0.042 s, hydrant 0.700 m / 6.0 m/s / 0.158 s, short ledge 1.100 m / 7.4 m/s / 0.217 s: no Land clip or squash. A 5.000 m ledge at 15.6 m/s / 0.558 s did play Land and squash (minimum visual Y scale 0.786). A normal jump rose 2.092 m and landed with measured 2.012 m drop, 9.8 m/s impact, 0.817 s airtime and Land/squash (minimum Y 0.865). Movement and camera positions were not driven by animation.
+
+Fresh successful processes on this tested source: Melee 42 PASS/0 FAIL; Climbing fixtures 92/0; Movement.Landing 17/0; Humanoid 79/0; BackflipHurricane 66/0; Combat 176/0; Movement.Jump 128/0; Climbing.City 29/0; FirstPerson 211/0 and separate-process Reload 5/0; Camera.Verify 45/0; CivilianLedger 27/0; Mode.VerifyExisting 79/0 and separate-process Reload 2/0. That is 998 passing controls across 14 final successful processes. Every successful manifest records exit 0 and unchanged personal-save and Sidekick-database hashes. Manifests and per-control outputs are in `Verification/AnimationCorrections/`. A first landing attempt exited 1 at 14 PASS/1 FAIL because the verifier sampled squash on the contact frame before LateUpdate; the post-contact sample passed without changing the landing gate. Three civilian-ledger attempts exited 1 (14/1, 14/1, 18/1): the first assertion checked a mission-cleaned destroyed victim, and after moving the assertion to the live victim the helper exposed its legacy-bank null-scenario assumption. Both verifier defects were repaired without changing civilian gameplay or weakening attribution; the final ledger pass also confirms the count survives cleanup. Historical PASS counts elsewhere in STATUS are not fresh results for this branch.
+
+Durable checkpoints: `2fc2971` shared source and kick controls, `ba42396` five-wall climbing controls, `53f35c6` civilian presentation and live-ledger controls, `b0b434c` physical landing controls, `8971e6c` exact manifests/checks/measurements (including the failed attempts), and `341df3c` a tooltip/comment-only clarification of the Martelo mapping. The manifests record the prior HEAD `84e8409` because verification ran with the implementation still in the working tree; behavior code and assets were committed without edits after their final passing runs. No push or shipping-pool activation. No new matched FPS/GC study or in-motion aesthetic judgment was done for this narrow presentation pass. Henry still needs to judge the spinning Hurricane, punch-to-Martelo timing, wall-facing climb, ordinary civilian flee, and landing recovery in a normal Editor play session.
+
+## Enemy health feedback — source checkpoint, 2026-10-16 (`codex/enemy-health-feedback`)
+
+Branch was created from animation checkpoint `44ba3a0` in the persistent recovery project. Pre-existing user changes to `.freebuff/project-id`, the Cartoon FX welcome-screen meta, `docs/secondary-loadout.md`, the Sidekick downloader marker, and existing generated Verification files were left untouched. No combat balance data, shipping mission pools, Sidekick vendor materials/database, movement or camera ownership were edited. No push.
+
+**Phase 0 source audit (not yet a Play Mode measurement):** `CityNpc.Health`/`MaxHealth` are the sole private-set health values. `CityNpc.Spawn` uses `GameTuning.Npcs.CopHealth = 65` plus `HealthPerStar = 18`, multiplied by the selected `EnemyArchetype.HealthMultiplier`; Rusher is 0.6, Gunner 1, Brute 3. Thus the source formula gives **39 / 65 / 195 HP at 0 Heat stars**. `EnemyRoster.PursuingHero` points to Brute, so its archetype spawn path gives **195 at 0 stars** and **411 at the actual 4-star pursuer threshold** (65 + 4×18, then ×3); the separate `HeroHealth = 200` fallback applies only without an archetype. `HeatResponse.Apply` can multiply police health again by the active tier's `EliteHealthMultiplier`. `EndlessWaveDirector.Compose` instead assigns explicit wave health (`BaseHealth = 65`, +15% per wave) times archetype; its wave-1 composition is Rusher, giving **39 HP**, independent of Heat. Wave-2 unlocks Gunner and wave-3 Brute; event elites/minibosses and modifiers apply further asset multipliers. These numbers must be confirmed against actual spawned runtime actors when Play Mode is available.
+
+Every NPC attack path inspected (Fire's `CombatImpact.Blast`, Laser `Sustain`, Poison's scheduled tick, Lightning's chain, E/RMB melee, and synergies) reaches `CityNpc.Damage` after attack-specific stat resolution. `PowerUser.Crediting` carries the source ID through deferred ticks/hits; `ReportDamage` continues to record capped actual health loss for progression, while the new `NpcDamageResult` separately carries full resolved attack damage, bounded health lost, before/after/max health, attacker/source, role/archetype snapshot, position and time. No power-specific UI calls were added. `CityNpc.Hostile` remains the side/Heat/encounter authority, so civilians and friendly police are excluded from general enemy feedback. The HUD is UI Toolkit with a separate existing overlay panel and palette colours; the new projected layer uses that panel, not a second health store.
+
+**Implemented source:** `4c1240e` added the read-only health API and one `DamageApplied` event at the `CityNpc.Damage` chokepoint. `fc02113` added 20 prebuilt hostile bar elements and a bounded number pool (subsequently increased from 32 to 64 in the pending verification follow-up). Bars project above scaled NavMeshAgent height, use real health/current-max text and fill, appear for player damage, committed engagement or clear aim, have a 3.5-second combat hold, and hide beyond 38 m or behind solid world geometry using periodic ray checks only for active candidates. Lethal bars empty briefly then release. Numbers use full resolved damage, format to at most two decimals, last 0.8 s, and same-target/same-source Laser/Poison ticks within 0.2 s update one pooled label. Saturation is counted rather than silently treated as a passing stress result. A 128-entry HUD telemetry ring holds authoritative results for verification. All visuals use existing palette colours; there are no per-hit GameObjects, Text objects, meshes or materials.
+
+**Verification status:** the Unity-bundled SDK source build passed with **0 warnings / 0 errors** after the current changes; the dedicated `EnemyHealthFeedbackVerification.Run` source compiles and includes spawned-HP, real Fire, E combo, Laser, Poison, Lightning, overkill, side, occlusion, distance and 12-NPC stress controls plus six requested composited captures. It has **not run**. `tools/verify-sequential.py` correctly refused to start because a Unity Editor was already open on this exact project (one Editor with two asset-import workers). The installed Unity CLI reports no connected Pipeline instance, so it cannot safely run this self-exiting batch verifier inside that user Editor. Do not treat the source-derived HP or any prior suite counts as fresh runtime PASS results. FPS/frame time, managed allocations, pool stability, screenshots, and the required broad regressions are **pending**. Next: when this Editor is closed without losing the user's changes, run the dedicated suite alone, fix any actual failure, then run the listed regressions one Unity process at a time and record exact manifests and images. Henry must still judge size, height, text readability, lifetime and clutter in motion.
+
+
+### Enemy feedback: fresh focused runtime checkpoint — 2026-10-17
+
+Unity licensing now allows execution. Source checkpoints remain `4c1240e` (authoritative API) and `fc02113` (pooled HUD); the pending follow-up fixes capture-camera lookup, death cleanup, unchanged-health text allocation, periodic number occlusion and pool saturation. Final display formatting is at most ONE decimal, and the fixed pools are 20 bars / 96 numbers (superseding the earlier source note). Telemetry snapshots role/archetype at impact.
+
+Fresh focused r4: **45 PASS / 0 FAIL**, exit 0, 50.21 seconds. Evidence and all six composited screenshots are archived under `Verification/EnemyHealthFeedback/focused-r4/`. Personal save and Sidekick database hashes unchanged. Actual spawned zero-Heat Rusher/Gunner/Brute/pursuing-role Brute HP: **39/65/195/195**. Endless wave-1 composition computes 39; a director-spawn and actual four-star pursuer measurement remain to be added. Real equipped Fire, melee punch/Martelo, Laser, rapid Poison and Lightning controls pass, plus hostility, wall occlusion, 38 m range, overkill accounting and death cleanup. Overkill currently exercises the authoritative Damage API directly; a real-attack control will strengthen this before completion.
+
+Retained failures: r2 **25/1** because Poison fixture overlapped the Laser control; corrected fixture placement. r3 **29/1** because 72 simultaneous stress hits exceeded 64 number slots. Expanded to 96 without reducing workload. Capture review also exposed disabled-camera lookup and briefing-fade interference; both fixture/camera issues corrected. No combat balance data changed.
+
+R4 12-enemy 120-frame samples at 1280x720: idle **91.37 FPS / 10.944 ms**, active **102.32 FPS / 9.773 ms**; reported main-thread managed allocation 0 B/frame in both. This is a short idle-versus-active Editor sample, NOT a matched old-code/new-code benchmark or proof of a speedup. Earlier r3 measured 103.45/9.666 idle versus 95.59/10.462 active, illustrating variability. R4 sustained burst: GameObjects **5608→5608**, loaded materials **113→113**, 20 bars/96 labels fixed, 12 active bars, **0 dropped numbers**. Engine internals/all threads are outside that allocation counter. Broad regressions are running; this is not task completion. Henry still needs to judge size, height, readability, duration and clutter in motion.
+
+
+### Enemy feedback extended controls and regression audit — 2026-10-17
+
+`c82ff97` checkpoints the runtime fixes/verifier; `5fb357e` retains r2/r3/r4 evidence. The extended focused r5 passed **67/0**, exit 0, 67.64 seconds, save/database unchanged. Fresh controls now include clear aim and aim-away expiry, real equipped Lightning overkill (24 resolved / 5 HP lost), first-person visibility, civilian exclusion, actual four-star pursuing-hero spawn **411 HP**, default Poison **12 ticks / 60 damage**, death spread with an outside-radius negative control, and actual Endless director wave-1 actors **39 HP each**. Fire and Lightning fixtures each retain twelve live enemies under legal separate loadouts. The final first-assault assertion is being strengthened to require its actual number/history entry, not merely a visible bar.
+
+Source audit found feedback emitted before assault updated patrol hostility. The new event now publishes its already-captured damage result after existing assault processing, preserving all legacy gameplay event order and damage math; this makes the first Villain assault visible. No balance changes.
+
+Regression-r1 passed Combat **176**, Roster **215** + Reload **3**, Melee **42**, FirstPerson **211** + Reload **5**, Camera **45**, HUD **308**, HeroForge **136** + Reload **3**, Mode **79** + Reload **2** (all zero failures and unchanged save/database hashes). ModeExpansion stopped at **38/1** on an obsolete eleven-power catalog expectation. Actual assets include thirteen definitions: eight combat, four shipping secondary, plus legacy Flight. Its fixture is updated to test four legal two-attack/one-secondary loadouts, all twelve shipping abilities, F-slot charge payment and non-selection as an attack, with explicit legacy Flight rejection; no gameplay gates are bypassed. This fixture repair still requires a fresh passing run. Later suites were not launched after that failure. Final regression continuation and final source checkpoint are pending.
+
+
+ModeExpansion r2 reached **77 PASS / 1 FAIL**: Teleport refused the test actor because the existing fixture disabled `SuperHeroController` and teleported its CharacterController without establishing grounded contact. The fixture now enables the real controller, resets motion and waits on the floor before exercising F; it disables it again only after the ability has had real frames to run. Teleport's grounded/path/landing/resource rules are unchanged. Fresh r3 continuation is running. API/expanded-control checkpoint: `81d6524`.
+
+
+ModeExpansion r3 reached **92 PASS / 1 FAIL**: its unequipped-power control ran during the newly included Phase Shift, and the real earlier phase guard correctly returned `Cannot attack while phased`. The fixture now waits for natural expiry, asserts expiry, then checks the separate unequipped gate and exact rejection message. The phase protection was not bypassed or relaxed. R4 has progressed into actual Endless waves after all twelve shipping-power activation checks.
+
+
+ModeExpansion r4 Run passed **179/0** (100.01 s); separate-process Reload reached **8/1** after confirming exact save contents and both Endless best records. The last failing assertion expected `LastError` to remain set for invalid version-2 data. Logs prove the input was rejected; existing durable loadout repair then saved valid fresh state and cleared that diagnostic. The negative control now uses a unique isolated invalid path and requires Version 1 / Level 1, no backup recovery, and exact rejected input retained in `.corrupt`. Gameplay save validation/recovery is unchanged. Run + Reload are being repeated together to avoid consuming an old pointer.
+
+Actual r4 Endless profile (1280×720 batch Editor, same fixed viewpoint): wave 1 **216.56 FPS / 4.62 ms mean / 5.32 ms p95**, wave 5 **121.41 / 8.24 / 11.76**, wave 6 at MaxAlive 12 **112.45 / 8.89 / 11.99**. This is scaling across wave workloads, not an enemy-HUD old/new comparison. Full measurements remain in the r4 observations file.
+
+
+ModeExpansion r5 is fully green: Run **179/0**, Reload **10/0**, both exit 0 and save/database hashes unchanged. City then stopped at **13/1** because the legacy fuel test assumed Flight was equipped in the current Fire/Strength/Phase Shift session. The fixture now first proves unequipped Flight cannot consume fuel, then registers a temporary in-memory hero offering Flight as its secondary, equips through the normal pre-session API, retains the original positive fuel/recharge controls, and returns to a shipping loadout before restoring the catalog. No shipping hero assets are edited. Test-hero copying also preserves its Sidekick Suit reference. The source SDK build remains **0 warnings / 0 errors**.
+
+An Editor-only suppression switch and matched 72-hit workload have been added to the dedicated performance fixture. Both samples retain the same twelve actors, camera, resolution and six twelve-target damage bursts; the baseline suppresses only this HUD consumer, while checking real health still decreases by 72. The enabled sample must additionally start all 72 numbers without drops. Results pending; normal and player-build gameplay have no suppression enabled.
+
+
+### Enemy health feedback — completed automated verification, 2026-10-17
+
+The final continuation is green: City **63/0** + separate-process Reload **5/0**, Feel **143/0**, EnemyHealthFeedback **69/0** (`Verification/EnemyHealthFeedback/regression-r6/manifest.json`). ModeExpansion r5 passed **179/0** + Reload **10/0**. Together with the completed r1 suites listed above, the selected successful results total **1,694 PASS / 0 FAIL across 18 processes**. This total deliberately excludes repeated passes and failed attempts. All selected runs preserved personal-save and Sidekick database hashes. These runs span source checkpoints: the earlier r1 broad suites preceded the narrow first-assault publication-order fix, which the final focused suite explicitly verifies. No gameplay source was changed after r6.
+
+Final matched 12-target / 72-hit workload at 1280x720, 120 frames each: feedback disabled **90.99 FPS / 10.991 ms**, enabled **85.68 FPS / 11.671 ms**: **−5.31 FPS / +0.680 ms (~6.2%)**. Both reported 0 main-thread managed B/frame; this counter does not cover all threads/native UI allocation. Both applied exactly 72 health points; enabled feedback started all 72 numbers with no drops. Both held **5608 GameObjects, 113 materials, 20 bars and 96 number labels**. Short sequential Editor samples remain subject to host noise and are not standalone acceptance benchmarks. The final idle/active samples separately measured 96.45/91.73 FPS, 10.368/10.902 ms. No detail reductions concealed this cost.
+
+Six final captures and results are retained at the EnemyHealthFeedback root and archived under regression-r6. Full API, display/aggregation rules, exact files, spawned HP, controls, failure history, complete suite table, performance limits and human review checklist: `docs/enemy-health-feedback.md`. No balance values changed. Observed baseline Fire 45 exceeds the zero-Heat Rusher's 39 HP; Lightning starts at 24 then 20.4; Strength punch is 35; default Poison totals 60 against a surviving fixture. Those are later balance inputs, not changes made here. Four-star pursuit HP is 411 and actual Endless wave-one Rushers are 39.
+
+Remaining human acceptance: Henry must judge bar size/height, HP text readability, number size/lifetime, clutter, Laser update speed and hold duration in normal Editor play. Automated completion does not establish that it feels good, nor that the entire overnight game build is finished. No shipping mission pools were activated and no push was made. Pre-existing user changes remain outside these checkpoints.
+
+Final verified code checkpoint: **`d4c566e`**, committed unchanged after r6; earlier current-roster fixture checkpoint `3d05a6b`. Final SDK build **0 warnings / 0 errors** (`Verification/EnemyHealthFeedback/final-build.txt`). The following documentation/evidence checkpoint adds no gameplay code.
+
+
+## Combat balance ranges — authoritative BEFORE audit, 2026-10-17
+
+Requested branch `codex/combat-balance-ranges` starts at `905abdb`. Existing dirty user files and generated verification evidence are preserved. No push. Source/data audit before implementation (runtime baseline pending): zero-star Rusher/Gunner/Brute HP 39/65/195; pursuing-role Brute 195 at zero stars and 411 at four stars. Formula `(65 + stars*18) * archetype.HealthMultiplier`; civilian HP excluded. Endless uses `65*(1+.15*(wave-1))*archetype`, then optional event/modifier/elite/miniboss multipliers. HeatResponse can multiply spawned police again; outgoing enemy damage stays fixed.
+
+Actual tier-zero VECTOR means: Fire45; Punch35; E→E Martelo **83.3** (=35*1.4*1.7, not historical49); standalone Hurricane59.5 (=35*1.7); Telekinesis `35*clamp(sqrt(mass/45),.5,3)` =35 at45kg and104.34984 at400kg; Ice5 plus separate30 shatter; Laser42 DPS and32 gross energy/sec (12/sec baseline regen); Darkness4; Poison10 DPS*6s=60 in12 ticks; Lightning24 with0.85 falloff. Basic melee8, combo19.04 and Hurricane13.6 before changes. Force/velocity/mass/timing/resource properties are outside this balance change except Laser drain.
+
+Synergy audit: Sonic Slam40, Thermal Shock25 (+17.5 conditional bonus), Solar Flare60, Void Grasp45 and Eclipse Beam160 all read their own PowerSynergyDefinition damage, not the requested base-power fields. None dynamically inherits these damage means. Preserve their independently authored values and existing damage routing. Ice shatter remains fixed30 (with1800 impulse/28 particles), outside randomized base attack damage. Stats queries remain means; only actual attack/spawn boundaries may sample.
+
+Targets: Fire27; punch35; combo41.65; Hurricane11.9; TK45kg10/400kg29.81424; Ice10; Laser42 DPS/64 energy per second; Darkness12; Poison12.5 DPS/75 total; Lightning40.8. Central default variance ±10%, deterministic injectable session streams, unchanged health means. No implementation or new verification PASS is claimed at this audit checkpoint.
+
+
+### Combat ranges implementation checkpoints — 2026-10-17
+
+`94de986` health architecture; `1d6a2dd` damage boundaries; `9d69ac1` Fire/independent kicks; `374cb48` TK/Ice; `dfe3efb` Laser/Darkness/Poison/Lightning. CombatRangeSettings in GameTuning owns both variance settings. WorldSession owns separate xorshift32 health/damage streams, seeded without consuming Unity global RNG. Explicit fixed percentile injection is available for regression processes (`--combat-roll 0.5`, recorded in manifests); dedicated seeded tests clear it. Stats queries return means and never roll. Civilian HP and enemy outgoing damage remain fixed. Endless passes its final scaled mean and outgoing damage into Spawn before the spawn event. Existing Heat/stage multipliers scale the stored value without another sample.
+
+Fire rolls on projectile initialization; melee at impact; TK after mass scaling and ×2/7 at real NPC collision; Ice/Darkness after valid target; Lightning once before chain; Laser once on Begin; Poison once per application (spreads use original intended DPS, avoiding compounded variance); Speed's unchanged mean8 gains one roll per dash. Shatter remains fixed30, independently authored synergies stay fixed. Poison ticks divide the rolled full-duration total by tick count, retaining exact accounting for non-integral tick durations too.
+
+Fresh BEFORE EnemyHealthFeedback:69/0, exit0, unchanged save/database. Before 12-enemy active feedback109.56FPS/9.127ms, matched enabled damage workload102.39FPS/9.767ms (120frames each;0 reported main-thread B/frame;5608objects/113materials). New midpoint regression EnemyHealthFeedback69/0, exit0; remaining regressions and seeded runtime controls are running/pending. SDK architecture/tuning/verifier builds pass0 warnings/errors. No completion or human balance claim.
+
+
+### Combat balance verification continuation — 2026-10-17
+
+`51dfb73` aligns create-missing setup defaults and exact-control fixtures; `d96010f` checkpoints the dedicated suite. First complete seeded Run:1916 PASS/0 FAIL, exit0,133.8s (`seeded-r2`), save/database unchanged. Health:32 real spawns per archetype per seed pass, same101 replay and different102 sequence;20 real attacks/applications per move, including both physical TK masses. All sampled means within3.5%, actual rolled HUD values checked, shared Fire/Lightning roll and stable Laser/Poison ticks verified, spread uses fresh original-mean roll;10000 damage rolls allocated0 managed bytes on the test thread. Strengthened exact displayed-value and full-energy uptime controls are in the subsequent rerun, not claimed from this earlier result.
+
+First broad sweep: EnemyHealthFeedback69/0, Combat176/0, PowerPayoff99/0. Roster stopped41/1 because its performance fixture tried to extend a partly-drained channel beyond the new budget. Its measured gross64/net52 energy per second was correct. Fixture now regenerates normally to full before the separate throughput sample; original energy-depletion, cooldown and refusal controls remain. The first seeded attempt405/1 was a test-only exact floating equality for45*.6; replaced with0.001 arithmetic tolerance. Failures retained. Remaining regressions are still pending.
+
+
+### Combat balance ranges — completed automated regression, 2026-10-18
+
+Final selected evidence totals **3,704 PASS / 0 FAIL across 20 Unity processes**, all exit0, personal-save and Sidekick database hashes unchanged. `regression-r1`: EnemyHealthFeedback69, Combat176, PowerPayoff99. `regression-r2`: CombatBalance1919, Roster216+Reload3, Melee42, Ice34, FirstPerson211+Reload5, Feel143, HeroForge136+Reload3, HUD308, Mode79+Reload2, ModeExpansion179+Reload10, EndlessEvents42, HeatResponse28. Baseline/repeated runs and the retained failures are excluded from this total. Legacy regressions explicitly use midpoint injection; dedicated CombatBalance clears it and runs seeded variation.
+
+The final dedicated suite measured full-energy Laser uptime1.9241s against predicted1.9231s, verified actual HUD resolved/aggregated amounts and rolled maxima, and reported0 managed bytes for10000 warmed seeded damage rolls. Two complete seeded runs reproduced220 attack sample lines exactly. Final SDK build0 warnings/errors. Before/after matched 12-enemy/72-hit feedback-enabled Editor samples:102.39FPS/9.767ms versus101.75FPS/9.828ms (+0.061ms/~0.62%); active samples109.56FPS/9.127ms versus109.52FPS/9.131ms. Both retained5608objects/113materials/20bars/96labels, zero dropped numbers and0 reported main-thread B/frame. Short midpoint Editor samples bypass PRNG draws, do not establish standalone performance or a significant speed change; seeded allocation evidence is separate.
+
+Verified source checkpoints: `94de986`, `1d6a2dd`, `9d69ac1`, `374cb48`, `dfe3efb`; fixture/default checkpoint `51dfb73`; final dedicated verifier `d96010f`; comments/status `3b61e79`; initial evidence/report `1d71109`. Final regression-r2 ran on1d71109. This completion adds documentation/evidence only. Full old/new/min/max table, exact changed files, architecture, synergy audit, failure explanations, suite timings, balance observations and limits are in `docs/combat-balance-ranges.md`.
+
+Human playtesting remains required; no claim that these values feel balanced. Strongest-Poison refresh can preserve a high roll, so overlapping-cast DPS needs separate judgment. Laser gross drain32→64 with unchanged12regen makes net20→52 and uptime about38.5% of its old value, not exactlyhalf. Independent synergy damage and fixed30 Ice shatter remain unchanged. No difficulty, enemy outgoing damage variance, shipping mission activation or push. Pre-existing changes preserved. The broader overnight build is not declared complete.
+
+
+### Telekinesis requested correction — 2026-10-18
+
+User supersedes the original TK nerf: target25 for45kg and approximately75 for400kg. Changed TelekinesisEffect default and authored ImpactDamageMultiplier from2/7 to5/7; retained square-root mass scaling and all physical throw settings. Means25 and74.5356, ranges22.5–27.5 and67.082–81.989. Updated independent seeded verifier expectation and balance report. SDK build passed0 warnings/0 errors (7.28s; Verification/CombatBalance/tk-correction-build.txt). Fresh CombatBalance/PowerPayoff runtime attempt was refused before launch because Unity Editor PIDs10534/10652 were already running. No fresh runtime PASS claimed; previous3704/0 predates this correction. User Editor left untouched. Runtime recheck remains pending.
+
+
+### Telekinesis correction — runtime verification complete, 2026-10-18
+
+Unity became available. Fresh serial runs on `be70018`: CombatBalanceVerification.Run **1919 PASS/0 FAIL**, exit0,139.80s; PowerPayoffVerification.Run **99 PASS/0 FAIL**, exit0,44.96s. Total2018/0, both personal-save and Sidekick database hashes unchanged. Evidence: `Verification/CombatBalance/tk-correction-r2/`. Dedicated suite clears midpoint injection and verifies seeded real attacks, both TK masses, physical impacts, actual damage labels and distributions. 400kg sample n20 mean74.31972 versus intended74.53560, observed68.23121–80.16479, within configured67.082–81.989. Correction is now runtime-verified; preceding blocked status superseded. Original3704/0 broad sweep still belongs to the earlier tuning. No new gameplay edits in this continuation, no push, human feel remains unverified.
+
+
+### Basic melee requested correction — 2026-10-18
+
+User requests without Super Strength: punch25–30, E follow-up kick35–40, Hurricane45–55. Added independent GameTuning.Melee ranges; basic ordinary attacks carry their custom variance to the real windup impact using session RNG. Basic kicks bypass only Strength damage multipliers, retaining force modifiers, animation, timing, hit pause and basic cooldown. Equipped Strength remains unchanged, meaning requested basic Hurricane now exceeds the earlier nerfed Strength Hurricane in damage. This explicit request supersedes the prior lower basic-damage expectation. Legacy heavy/pound tuning remains. No other power changes.
+
+Fresh CombatBalanceVerification.Run2345 PASS/0 FAIL (224.08s), MeleeVerification.Run42/0 (37.62s), both exit0 and personal-save/Sidekick DB hashes unchanged. 20 samples per basic move verify exact ranges, deterministic real impacts and labels; observed means27.42759/37.71609/49.85518. Equipped Strength controls also pass. SDK build0 warnings/errors (7.04s). Evidence in Verification/CombatBalance/basic-melee-r1 and basic-melee-build.txt. Full report updated. No push; human playtesting still needed.
+
+
+## Difficulty modes — architecture audit, 2026-10-18
+
+Requested branch codex/difficulty-modes starts at1b0d6f9. Existing user/generated changes retained. Normal must preserve this exact basic-melee/TK-corrected baseline. Before gameplay edits, running CombatBalanceVerification with real seeded ranges to retain an exact pre-difficulty comparison.
+
+Audit: GameFlow.Select starts all existing mode definitions; WorldSession.Initialize loads PlayerProgression before creating powers and NPCs. Cache an immutable difficulty snapshot there, sourced from a validated additive progression field (old/fresh defaults normal), so saving next selection cannot alter live combat. CityNpc.Spawn owns final enemy mean plus one health roll; Endless already passes its final wave/event mean there. Apply enemy-health multiplier there once, leaving civilian HP and outgoing damage fixed. WorldSession.MaxHealth owns final hero-scaled player health and respawn. CityNpc.Damage is final NPC resolved-damage/HUD chokepoint, including synergies and shatter; props and numeric mission targets need equivalent final-target scaling, not another roll or a duplicate upstream multiplier.
+
+PowerUser.Use/BeginChannel/Channel own instant energy, channel threshold/drain; EnergyRegen is separate and remains unchanged. Stats owns activation cooldowns after hero stats; Tick owns separate charge-recharge timers. Basic melee and SynergyRunner have independent cooldown clocks requiring the same duration modifier once. Flight uses a separate fuel resource (not energy), remains unchanged. PowerDefinitions must never mutate. WorldSession responseTimer governs Heat police reconciliation; GameModeSession spawnClock governs recurring encounter creation; legacy crimeTimer governs sandbox crimes. Divide these intervals by spawn rate without changing encounter composition or caps. Staged mission actor counts and attack/harassment timers remain authored.
+
+Endless has NO reinforcement interval: Reinforce fills available slots immediately every Tick and on wave start. There is no valid positive interval to shorten; preserve this fastest cadence, intermission, wave counts/scaling and MaxAlive. Document this limit instead of introducing an artificial Normal delay or changing composition. ModeDirector/SelectionDifficulty are unrelated existing progression systems and remain intact. ModeScreens is code-built UI Toolkit with Home/Forge/Results; add a compact selector to Home using shared styling and persisted settings. PrototypeHUD F3 supports difficulty diagnostics. Saves remain Version1 additive, per-mode records unchanged.
+
+
+### Difficulty integration and focused first pass — 2026-10-18
+
+Checkpoints d0cd464 data/baseline audit, e22593a Home selection/save/session snapshot, 3fc8fdb damage/health, e681566 resource/cooldown, 330bb89 timed spawn/HUD integration. Focused-r1 failed204/1 because a Villain fixture expected hostile HUD numbers for friendly criminals; corrected fixture uses police and preserves hostility gates. Focused-r2 Run1370/0 (113.39s), Reload7/0 (26.22s), exits0, personal-save/database unchanged. Actual police arrivals normal2.00078s / hard1.73954s / extreme1.63413s; authored intervals2/1.73913/1.63265. Twelve mode/difficulty combinations, fresh/old saves, no mid-session mutation, three hero identities, real Fire/Ice/Laser/melee and enemy HP samples, respawn and timers pass. Screenshots reviewed; mode-card icon spacing adjusted to fit the selector. Synergy cooldown HUD denominator corrected. Strengthening actual rolled-max UI and wave-five final-mean checks before final regressions.
+
+Initial SDK build caught a PrototypeHUD variable typo; verifier build caught a private-set fixture assignment and deprecated search overload. Corrected without gameplay gate changes; verifier-build-r2 passes0 warnings/errors. Retained failed build logs and focused-r1 evidence. Endless has no timer to accelerate (immediate cap-filling), so unchanged. Full Normal and broad regression suite still pending; no completion/feel claim.
+
+
+### Difficulty final focused verification — 2026-10-18
+
+Final-r1 stopped104/1 on a new rolled-max HUD check: the isolated-floor camera had not been aimed at the spawned NPC. Fixture now aims before checking visibility; HUD controls unchanged. Final-r2 Run **1406/0**, exit0,115.31s; separate-process Reload **7/0**, exit0,27.44s, save/database unchanged. Includes all12 combinations, actual rolled-MaxHealth bars, final damage numbers, real police timer boundaries, mode cadence, wave-five final-health scaling and unchanged outgoing damage, hero identity, costs/recharge/respawn, UI/default/legacy saves and next-session-only changes.
+
+Final fixed12-target/180-frame Editor workload with real Fire casts: Normal132.19FPS/7.565ms, Hard132.46/7.550, Extreme130.65/7.654. Each retained12 living targets,8 peak active particle systems,20 bar slots/96 number slots and72 peak active labels. Earlier less-active focused-r2 measurements are retained separately. These short matched-workload results do not establish long-running/standalone spawn-pressure performance. Caps unchanged. Normal seeded replay and broad regressions are now running, not yet claimed complete.
+
+
+### Difficulty modes — final automated verification, 2026-10-19
+
+Completed on codex/difficulty-modes. Gameplay/source checkpoint2667a74; final selector/pulse/responsive verification checkpoint74a46ae. Selected final-r2 plus menu-final-r1 evidence totals **5593 PASS / 0 FAIL in25 Unity processes**, all exit0 and all personal-save/Sidekick database hashes unchanged. Includes1406 focused checks,7 separate-process reload checks,2345 Normal seeded combat checks, the requested broad regression suites, and24 final menu controls. Full per-suite counts/timings and exact files in docs/difficulty-modes.md. Historical repeats/baseline/failed attempts are excluded.
+
+Normal versus pre-difficulty1b0d6f9:564 seeded health/attack/distribution lines byte-identical;2345/0 both runs. Final selector verifies Extreme selected pulse and its removal on deselection, readable non-overlapping cards/details at1280x720 and2560x1080. Final SDK build0 warnings/errors,6.71s. Final screenshots and manifests retained under Verification/Difficulty. Prior204/1 friendly-target and104/1 camera-fixture failures remain documented; corrected without relaxing gameplay gates.
+
+Final fixed12-target/180-frame Editor workload: Normal132.19FPS/7.565ms, Hard132.46/7.550, Extreme130.65/7.654; each8 peak active particle systems,20 bar/96 number slots,72 peak active numbers. These are short matched-workload samples, not sustained dynamic spawn-pressure or standalone acceptance. Existing caps and detail retained. Endless refill is already immediate and stays0; timed police/encounter/crime cadence accelerates, wave formulas/composition/cap12 remain unchanged. Enemy outgoing damage/accuracy/attack speed unchanged. Flight fuel/traversal timing unchanged, energy regeneration preserved, records shared per mode.
+
+Implementation and automated regression are complete for this difficulty request. Human Normal/Hard/Extreme feel, power usefulness, pressure and long-running standalone performance remain unverified. Not every animated synergy was individually run under every difficulty; shared recipient scaling plus focused credit checks and broad Normal synergy suites cover the implementation. No balance-feel claim, shipping mission activation or push. Broader overnight queue remains unfinished. Pre-existing user/vendor/generated changes remain unstaged.
+
+
+## Power mechanics tuning pass — 2026-10-19 (branch `gemini/power-mechanics-tuning-2`)
+
+### Phase 0: Ground Truth Inspection and Authoritative Baseline
+
+Direct inspection of serialized assets and source code:
+
+1. **Telekinesis (`Assets/Resources/Powers/telekinesis.asset`, `Assets/Resources/Effects/Telekinesis.asset`, `TelekinesisEffect.cs`, `PowerUser.cs`)**:
+   - Base damage: `35.0` in `telekinesis.asset`.
+   - Mass-based formula: `damage = stats.Damage * scale * ImpactDamageMultiplier`, where `scale = Mathf.Clamp(Mathf.Sqrt(body.mass / DamageReferenceMass), MinimumDamageScale, MaximumDamageScale)`.
+   - Variance system: `PowerUser.RollDamage` -> `CombatRolls.Damage` with `PlayerDamageVariance = 0.1` (symmetric $\pm 10\%$).
+   - Mass parameters: `DamageReferenceMass = 45f`, `MinimumDamageScale = 0.5f`, `MaximumDamageScale = 3.0f`, `ImpactDamageMultiplier = 5f / 7f` ($\approx 0.7142857$).
+   - Charges: `2` base charges (`Charges: 2`), `Upgrades` add `+1` per tier.
+   - Recharge time: `ChargeRecharge = 1.5s` per charge.
+   - Activation cooldown: `Cooldown = 0.6s`.
+   - Throw velocity: `speed = Mathf.Clamp(stats.Force / body.mass, MinimumThrowSpeed, MaximumThrowSpeed)` with `Force = 1800`, `MinimumThrowSpeed = 22f`, `MaximumThrowSpeed = 40f`.
+   - Force / Momentum handling: `MomentumTransfer = 0.65f`, `MaxImpactImpulse = 2400f`, `ImpactLift = 0.3f`, `ImpactSeparationSeconds = 0.2f`.
+   - Measured representative damage before rebalance:
+     - Light (~45 kg, e.g. standard crate): `scale = 1.0`, mean = $35 \times 1.0 \times \frac{5}{7} = 25.0\text{ HP}$, range $[22.5, 27.5]\text{ HP}$ (only $34.6\% - 42.3\%$ of Gunner 65 HP).
+     - Medium (~80–100 kg, e.g. furniture/barrel): 80 kg mean = $33.33\text{ HP}$, range $[30.0, 36.7]\text{ HP}$; 100 kg mean = $37.27\text{ HP}$, range $[33.54, 41.00]\text{ HP}$ ($51.6\% - 63.1\%$ of Gunner HP).
+     - Heavy (~400 kg, e.g. car): `scale = 2.9814`, mean = $74.54\text{ HP}$, range $[67.08, 81.99]\text{ HP}$.
+
+2. **Enemies (Normal difficulty, 0 Heat stars: `GameTuning.asset`, `CombatRanges.EnemyHealthVariance = 0.1`, `CopHealth = 65`)**:
+   - Gunner (`HealthMultiplier: 1.0`): Mean = $65.0\text{ HP}$, range $[58.5, 71.5]\text{ HP}$.
+   - Rusher (`HealthMultiplier: 0.6`): Mean = $39.0\text{ HP}$, range $[35.1, 42.9]\text{ HP}$.
+   - Brute (`HealthMultiplier: 3.0`): Mean = $195.0\text{ HP}$, range $[175.5, 214.5]\text{ HP}$.
+
+3. **Poison (`Assets/Resources/Powers/poison.asset`, `PoisonEffect.cs`, `StatusPowerVfx.cs`)**:
+   - Current activation: Instantaneous raycast (`user.FindTarget(stats.Range, out hit)`).
+   - Current range: `20.0m`.
+   - Targeting: Direct crosshair hitscan raycast to `CityNpc`.
+   - Projectile status: None (instantaneous raycast, no physical traveling entity).
+   - Damage / tick: `stats.Damage = 12.5` DPS, `TickSeconds = 0.5s`, `Duration = 6.0s` ($12$ ticks, $6.25\text{ HP}$ per tick).
+   - Duration: `6.0s`.
+   - Spread behavior: On death while poisoned, spreads to up to `MaxSpreadTargets = 3` within `SpreadRadius = 6.0m`, bounded by `MaxGenerations = 3`.
+   - Charges / recharge: `2` charges, `ChargeRecharge = 3.0s`.
+   - VFX: Initial burst on apply ($10$ particles), tick burst ($3$ particles), pooled `StatusPowerVfx` toxic rings and spread arcs.
+
+4. **Fire Blast (`Assets/Resources/Powers/fire.asset`, `FireBlastEffect.cs`, `FireProjectilePool.cs`)**:
+   - Current charges: Base `3` in `fire.asset`. Each of the two upgrade tiers specifies `ExtraCharges: 1`. In an upgraded/late-game profile this evaluated to $3 + 1 + 1 = 5$ charges as observed.
+   - Recharge: `1.5s`.
+   - Damage: `27.0` base damage mean ($\pm 10\%$ variance).
+
+5. **Ice (`Assets/Resources/Powers/ice.asset`, `IceEffect.cs`)**:
+   - Current charges: Base `2` in `ice.asset`. Each of the two upgrade tiers specifies `ExtraCharges: 1`. In an upgraded/late-game profile this evaluated to $2 + 1 + 1 = 4$ charges as observed.
+   - Recharge: `1.5s`.
+   - Initial damage: `10.0` base damage mean ($\pm 10\%$ variance).
+   - Freeze / shatter: `4.0s` freeze duration; shatter adds $30.0\text{ HP}$ damage, $1800\text{ N}\cdot\text{s}$ impulse, $28$ particles.
+
+6. **Lightning (`Assets/Resources/Powers/lightning.asset`, `LightningEffect.cs`)**:
+   - Base damage: `40.8` base damage mean, range $[36.72, 44.88]\text{ HP}$ ($\pm 10\%$ variance).
+   - Chain falloff: `0.85` ($85\%$ of previous hit per arc).
+   - Target count: `MaxArcs = 5` (up to $6$ enemies struck).
+
+## Darkness redesign — BEFORE audit, 2026-10-19 (`gemini/darkness-redesign`)
+
+At branch start HEAD d6b5390; current unrelated local changes and generated verification files retained. Darkness definition currently has 2 base charges, 5 s charge recharge, .6 s activation cooldown, 15 energy cost, 12 mean direct damage (±10% current damage variance), 22 m range, 3.5 s duration, and two upgrade tiers each adding +1 charge and ×1.4 damage/×1.3 duration. Execute uses PowerUser.FindTarget, targets one living CityNpc (without a Hostile filter), roots for the entire duration, damages once and emits a short pooled activation arc and pooled body bands. Rooted holds navigation while preserving attack; Frozen cancels attack. RootedLook and StatusPowerVfx currently release the visual when Rooted ends. No aura or slow exists.
+
+Current Normal zero-Heat archetype health mean/range (10% variance): Gunner 65 / 58.5–71.5, Rusher 39 / 35.1–42.9, Brute 195 / 175.5–214.5. CityNpc.Damage applies the central session PlayerDamage modifier once and publishes final NpcDamageResult for HUD. Current difficulty scales damage 1/.97/.955 and charge recharge 1/1.1/1.15. CityNpc.Hostile is the side/Heat authority. PowerUser.FindTarget is the view-aware crosshair ray; secondary LOS can follow existing bounded nonalloc Lightning technique. Shared PowerVfx line pool and StatusPowerVfx restraint pool exist. Existing Roster/CombatBalance exact Darkness tests encode old damage, two-charge and full-root behavior and must be strengthened for the new design. A currently running Editor could not be confirmed: `unity status` returned no Pipeline instance with a warning that sandboxing may hide an Editor. Runtime verification must use serial guard.
+
+### Darkness redesign implementation and final automated evidence — 2026-10-19
+
+Branch `gemini/darkness-redesign`, source checkpoints `c938f9e` (two-hostile targeting), `65ab23e` (root/slow), `a3cd727` (aura and pooled cues), `519425e` (dedicated verifier), `82d7c2f` (roster and other updated regression controls). One charge at every tier, 9 s recharge, 6.5 mean direct damage, 4 s curse, 1.1 s root then 60% slow, secondary within 7 m, hostile-only 4.5 m aura at 0.75 s/5 mean per pulse. A full single aura deals 25 mean (38.46% of current mean Gunner 65), two cursed enemies damage each other for 25 mean each, and a third in both receives 50 mean; no source hits itself. Normal direct roll range 5.85–7.15, pulse 4.5–5.5. Difficulty's central modifiers were measured once for damage and recharge (9/9.9/10.35 s). Details, exact changed files and manual judgment list: `docs/darkness-redesign.md`.
+
+Selected successful serial-process evidence: `Verification/Darkness/regression-r3` Darkness Run **53/0**, separate-process Reload **5/0**, StatusEffect **27/0**; `roster-r6` Roster **221/0**; `regression-r2` CombatBalance **2346/0**, PowerPolish **134/0**; `regression-r5` EnemyHealthFeedback **69/0**, Combat **176/0**, PowerPayoff **99/0**, FirstPerson **211/0**, Camera **45/0**, Feel **143/0**, HeroForge **136/0**, HUD **308/0**; `regression-darkness-branch` Difficulty **1415/0**, Mode **79/0**, EndlessEvents **42/0**. All selected runs exited 0, preserved personal-save and Sidekick database hashes. A concurrent Laser branch change affected part of `regression-r5`, so its difficulty failure was excluded and the branch-local **1415/0** rerun is the actual Darkness difficulty result. Earlier failures and corrected obsolete Poison projectile/Speed slot fixtures remain visible in manifests. SDK build after gameplay integration: **0 warnings / 0 errors** (`Verification/Darkness-extended-build.txt`). A later attempted fresh build did not execute because `dotnet` is absent from this shell PATH.
+
+Night-city short Editor sample before: idle **76.30 FPS / 13.106 ms**, Darkness active **73.96 FPS / 13.520 ms**. After: idle **81.99 FPS / 12.197 ms**, active **72.94 FPS / 13.709 ms**. Dense12 real-cast 180-frame sample: **173.49 FPS / 5.764 ms**, **2341 B/frame whole-frame GC**, stable **113 materials / 121 pooled lines / 22 particle systems**, at most two aura sources. The city active difference is **+0.189 ms**; idle baseline also moved, and these short Editor samples do not prove standalone sustained performance or feel. Human balancing of charge/reload, target prediction, root/slow, radius/mutual damage and comparison against Ice/Poison/Lightning remains. Wider overnight gates and shipping mission pools remain unclaimed.
+
+
+## Synergies 2.0 — audit and foundation, 2026-10-19
+
+Feature branch `codex/synergies-2-foundation` starts at `dc01ea2`. Actual legacy `PowerSynergyDefinition`/`ForgeCatalog.Resolve` resolves five pair definitions, sometimes using secondary; `PowerUser.Initialize` caches the result for the session; `SynergyRunner` owns C / joystick button 5, coroutine lifetime, cooldown, credits and VFX. `HeroLoadout` has hero/two primaries/secondary/colors but no chosen synergy ID. `PlayerProgression` validates/recreates that object. HUD derives its slot from cached `PowerUser.Synergy`; Forge shows the resolved legacy pair. Reusing those paths and SynergyEffect rather than a parallel controller. Current mean Gunner/Rusher/Brute HP 65/39/195, ±10%; player damage ±10%; final difficulty resolved in CityNpc.Damage. Animation already exposes Cast and punch/landing clips; no dedicated two-hand slam/summon clip identified.
+
+Foundation adds optional owner primary + energy fields to existing definitions, a separate default-off SignatureCatalog, additive selected/stale signature IDs preserved through loadout repair, eligibility and selection APIs, same session cache/runner/HUD/input, and preview-only Forge choices. Registry refuses duplicate mappings and missing effects; global enable requires all eight primary mappings, while developer preview permits the first four only. Legacy shipping catalog and normal resolution remain intact. C stays configurable in ForgeCatalog; E/RMB/F/B unchanged. New abilities are not yet registered in this foundation checkpoint; runtime tests follow their implementation. Existing local user/vendor/verification files retained.
+
+### Synergies 2.0 — first four signature abilities and automated verification, 2026-10-19
+
+Branch `codex/synergies-2-foundation`, checkpoints `25dee0c` (foundation), `4435d3a` (Seismic Slam + Solar Flare + `SignatureVfx`), `8c04aa7` (Glacial Prison + Thunderstorm + catalog registration). Implemented Phase 1 primary-owned signatures under `Assets/Resources/Forge/Signatures/` and `Assets/Resources/Forge/SignatureEffects/`:
+- `seismic-slam` (OwnerPrimary: `strength`, `SeismicSlamEffect`): 22 s cooldown, 25 energy, 52 mean damage, 8.5 m expanding radial shockwave over 0.38 s, grounded/terrain check (`MaxStartHeight = 2.2 m`), inner 50% full damage to 68% outer falloff, Brute stagger/push resistance (`0.55 s / 1.05 m` vs `1.15 s / 2.60 m`), NavMesh-safe displacement.
+- `solar-flare` (OwnerPrimary: `fire`, `SolarFlareSignatureEffect`): 24 s cooldown, 30 energy, 46 mean wave damage, 15 m forward wave expanding from 1.6 m to 5.2 m half-width over 0.42 s, 4 s burn mark, plus 2.0 s residual heat wake (`4` ticks × `0.12` of rolled `ActivationDamage`, `assault: false`). Spawns 1.35 m ahead of player so first-person camera is never obscured.
+- `glacial-prison` (OwnerPrimary: `ice`, `GlacialPrisonEffect`): 25 s cooldown, 30 energy, 44 mean total damage (`45%` eruption + `55%` expiration shatter), 22 m range, 5.5 m capture radius (up to 4 hostiles), 3.2 m ring of 8 collider-free pooled ice pillars, 3.5 s containment (`Freeze 0.8 s` + `Root 3.5 s` + `Slow`), `CityNpc.Unroot()` + `Thaw()` on shatter.
+- `thunderstorm` (OwnerPrimary: `lightning`, `ThunderstormEffect`): 26 s cooldown, 35 energy, 72 mean total damage (`4` location-based pulses × `18` mean over 3.2 s after 0.4 s overhead warning), 24 m range, 6.0 m danger zone; enemies leaving the zone before later pulses escape subsequent strikes.
+
+`SignatureVfx` prebuilds all rings, cracks, wave arcs, and 8 shared-cube ice pillars once per session using shared `CityMaterials` swatches; `SynergyRunner.Cancel()` calls `SignatureVfx.Existing?.HideAll()`. Handoff documentation for signatures 5–8 (`meteor-crush`, `abyssal-grasp`, `prism-barrage`, `plague-bloom`) written in `docs/synergies-2.md`.
+
+Automated serial Unity batch verification (`Verification/Synergies2/r6/manifest.json`, `--combat-roll 0.5`):
+- `Signatures2Verification.Run`: **67 PASS / 0 FAIL** (51.55 s, exit 0)
+- `Signatures2Verification.Reload`: **4 PASS / 0 FAIL** (28.43 s, exit 0)
+- `SynergyAvailabilityVerification.Run`: **39 PASS / 0 FAIL** (62.42 s, exit 0)
+- `SynergyAvailabilityVerification.Reload`: **9 PASS / 0 FAIL** (27.54 s, exit 0)
+Total: **119 PASS / 0 FAIL across 4 Unity processes**, personal save and Sidekick DB hashes unchanged. Human playtesting of visual polish, animation feel, and combat balance across all modes remains unverified.
+
+### Synergies 2.0 — requested damage-power tuning — 2026-10-19
+
+The four signature damage assets were raised for intentionally overpowered special moves. `Seismic Slam` base/inner damage is now 150 (outer edge remains 68% of rolled activation damage); `Solar Flare` wave initial hit is 100, with its existing 4 residual ticks each still 12% of the rolled damage; `Glacial Prison` base damage is 66, preserving 45% eruption + 55% shatter (29.7 + 36.3 before modifiers); `Thunderstorm` remains 4 pulses, now 150 total / 37.5 per pulse. All are still rolled once via `SynergyRunner` and pass through central difficulty/player damage resolution. Cooldowns, energy, target limits, radii, durations, and effects are unchanged. The default-off Inspector preview gate remains false on disk; enable `DeveloperPreview` manually when testing these abilities in Editor Play Mode. Shipping builds still require all 8 definitions. This checkpoint changes no normal power or difficulty values. No post-tuning Unity run or hands-on balance test was completed; the prior 119/0 evidence is for the pre-buff values only.
+
+
+
+### Synergies 2.0 — final four and complete eight-signature roster — 2026-10-20
+
+Branch `codex/synergies-2-final-four`, based on actual foundation `b8248b5`; checkpoints `c53d0a9` (Prism/Plague), `7f22f1e` (Meteor/Abyss), `cbe5c13` (complete-roster integration). Reused the existing definition/catalog/progression/session cache/runner/Forge/HUD architecture. All eight are now registered and enabled by default; all 28 primary pairs expose two implemented choices, with one selected. Legacy assets and stale save IDs remain preserved. The pre-existing first-four damage buffs (150 / 100 / 66 / 150) and prior tuning note are recorded unchanged as the tested baseline. No first-four effect redesign or ordinary-power tuning.
+
+New Normal baseline: Meteor Crush 210 core / 58.8 shock, 2.6 m direct / 6 m outer radius, 24 m range, 35 energy / 28 s cooldown, 8 targets, 1.05 s assembly + .22 s fall + .65 s dust. Abyssal Grasp 70 collapse, 7 m radius / 24 m range, 30 energy / 26 s cooldown, 6 targets / 3.2 s, 2 s pull at 4.5 m/s, Brute pull .4 / hold .5 s, finite .18 s restraint leases with geometry/NavMesh-safe movement. Prism Barrage 115 initial ×.78 per branch, max 5 targets, 32 m range / 8 m refraction, 30 energy / 24 s cooldown, .24 s charge / .065 s branches / .28 s afterglow; static and movable cover block optics. Plague Bloom 180 potential over 6.3 s / 6 pulses, 6 m radius / 24 m range, 35 energy / 28 s cooldown, max 8 targets per pulse and 4 lifetime blooms; secondaries 2.5 m / ≤2 s / half DPS. Existing finite poison refresh/death-spread rules retained; variance is stable across ticks. Normal/Hard/Extreme central damage and resource modifiers remain unchanged. Forge requirements display selected-difficulty values, including Glacial Extreme 28.75 s. Full details and human checklist: `docs/synergies-2-final-four.md`.
+
+VERIFIED: selected final evidence **6,044 PASS / 0 FAIL across 22 serial Unity 6000.6.0f1 processes**, all exit0 and all personal-save/Sidekick DB hashes unchanged (`Verification/FinalSignatures/selected-evidence.json`). Includes 48 new-effect mode/difficulty/view scenarios (696/0), 12 final optical/Forge scenarios (222/0), final signature integration114/0 + separate Reload3/0, safety43/0, first-four70/0 + Reload4/0, plus Forge/legacy availability/secondary/first-person/combat balance/combat/camera/movement/HUD/difficulty/mode/Endless regressions. Invalid/missing saved IDs preserve progression, upgrades, hero/suit/view/secondary; actual Forge buttons, cooldown/energy/ownership refusal, five-target cap, startup deaths, walls/props, four-bloom cap, cancellation, real NavMesh movement and finite restraint/poison passed. Earlier 1,475 local verification files restored by hash; 90 fresh verification artifacts retained separately in `regression-artifacts/`.
+
+Shared session pool: 116 transforms, 70 shared-cube solids and 38 lines; 20 repeated presentations create no new meshes/materials/VFX objects. Acceptance 180-frame isolated Editor idle/active median 1.877/1.859 ms, p95 2.074/2.117 ms, whole-frame GC 1546/1583 B per frame. Earlier active 3.912/4.371 ms sample retained. These narrow samples do not establish sustained standalone FPS or first-use hitch cost; existing city performance history remains intact. Nested runner iterators are now disposed on cancel so scoped bloom listeners/pools clean up reliably. No physics-root/root-motion animation, new destruction system, unique per-prop mesh generation or pipeline migration.
+
+FAILED historical attempts retained: Phase B verifier void-Save compile error; neutral Villain patrol matrix fixture24/1 (corrected to hostile responder without changing faction gates); incorrect CameraVerification.Run batch entry (corrected Verify45/0). No unresolved failure in selected evidence. UNVERIFIED: hands-on balance/feel, busy/night readability, physical input, near-camera placement and long-running dynamic standalone performance; no standalone build/human playtest claimed. Complete roster is ready for normal gameplay and human acceptance. No push.
+
+
+## Rooftop Parkour & Time Trial System — 2026-10-20 (`feature/rooftop-parkour-trials`)
+
+Branch `feature/rooftop-parkour-trials` in isolated worktree `../op-argon-rooftop`, based on `2ed79a9` (`codex/synergies-2-final-four`). Implemented a reusable, data-driven rooftop parkour time trial system with two playable courses, pooled Built-in Render Pipeline checkpoint gates, HUD integration, XP progression rewards, and additive save persistence.
+
+### Architecture & Courses
+- **Data Definitions (`Assets/Scripts/Parkour/ParkourCourseDefinition.cs`, `ParkourCatalog.cs`, `Assets/Resources/ParkourCatalog.asset`)**:
+  - `ParkourCourseDefinition` defines stable `Id`, `DisplayName`, palette colors (`PrimaryColor`, `SecondaryColor`, `FinishColor`), `TargetSeconds`, `FirstCompletionXp`, `PersonalBestXp`, `StartInteractRadius`, `Start` anchor spec, and ordered `Checkpoints` (`ParkourCheckpointSpec[]`).
+  - `ParkourCoursePlacement.Resolve` deterministically resolves `BuildingRoof`, `BuildingSetback`, `BuildingBase`, `LandmarkOffset`, and `WorldPoint` specs against the generated `CityDistrict` buildings (`Seed = 2409`), raycasting for static physical support and checking `CharacterController` capsule clearance.
+- **Course 1 — Downtown Dash (`Assets/Resources/Parkour/downtown-dash.asset`)**:
+  - `Id: downtown-dash`, cyan/blue/cream theme (`PrimaryColor: Cyan`, `SecondaryColor: Blue`, `FinishColor: Cream`), `TargetSeconds: 48`, `FirstCompletionXp: 75`, `PersonalBestXp: 25`, **7 ordered checkpoints** across western Downtown rooftops (`(-65, 13)` roof start -> `(-47, 13)` north setback -> `(-47, -5)` south setback -> `(-47, -5)` south roof -> `(-47, 13)` north roof -> `(-47, 51)` warehouse roof -> `(-65, 51)` slate tower roof -> `(-65, 107)` north glass roof finish leap). Completable with universal movement (running, double jump, wall climb/mantle) without requiring Speed or Teleport; equipped mobility powers remain usable and may significantly reduce completion times.
+- **Course 2 — Vertical Ascent (`Assets/Resources/Parkour/vertical-ascent.asset`)**:
+  - `Id: vertical-ascent`, purple/amber-gold theme (`PrimaryColor: UiPurple`, `SecondaryColor: Amber`, `FinishColor: LitWindow`), `TargetSeconds: 80`, `FirstCompletionXp: 110`, `PersonalBestXp: 35`, **9 ordered checkpoints** scaling from central Downtown street (`(-9, 13)` base at `y = 0.2m`) up stepped terraces, roof transfers, and high-rise walls to the `62.78m` skyline summit (`(-9, -5)` apex roof).
+- **Pooled Marker & Burst VFX (`Assets/Scripts/Parkour/ParkourVfx.cs`)**:
+  - Prebuilds a fixed session pool (`4` start markers + `12` checkpoint gate slots + `1` shared `ParticleSystem` burst emitter) using **one shared cube mesh** and existing `CityMaterials` palette swatches. Zero runtime material or mesh allocations after session initialization, zero `LineRenderer` components, and **zero `Collider` components** (eliminating any risk of third-person or first-person camera collision glitches).
+- **Runtime Manager, HUD & Save Integration (`ParkourCourseManager.cs`, `GameHudParkour.cs`, `PlayerProgression.cs`, `WorldSession.cs`)**:
+  - Intentional start via `R` near a start beacon (respecting nearby encounter R-hold priority), `R` retry, and `Backspace` cancel. Strict single-active-challenge and sequential checkpoint enforcement (`CurrentCheckpointIndex`).
+  - `GameHudParkour.cs` renders a compact top-left overlay card below `LevelGroup` (registered in `PopupAvoid()` and `AvoidList()`), displaying course name, live `MM:SS.xx` timer, `Checkpoint X / Y`, and `COURSE COMPLETE` summary (`Your Time`, `Best Time`, `NEW PERSONAL BEST`).
+  - Additive `ProgressSave.ParkourCourses` (`List<ParkourCourseRecord>`) persists completed IDs, best times, completion counts, and `RewardClaimed` flags. First completion grants `FirstCompletionXp` once; beating a personal best by `>= 0.10s` grants `PersonalBestXp`; slower or repeated runs grant `0 XP` (preventing XP farming). Old saves and unknown course IDs load and repair cleanly.
+
+### Verification Status
+- **VERIFIED — live Unity 6000.6.0f1 batch Play Mode, both stages exit 0**:
+  - `Unity -batchmode -projectPath <worktree> -executeMethod ParkourVerification.Run` → **RUN_EXIT=0**, 84/84 checks, `Verification/Parkour/results.txt`.
+  - `Unity -batchmode -projectPath <worktree> -executeMethod ParkourVerification.Reload` (separate process) → **RELOAD_EXIT=0**, 5/5 checks, `Verification/Parkour/reload.txt`; reloaded level/XP/points/best times/claimed flags match `expected.txt` exactly, and a slower 44 s rerun after reload pays 0 XP and keeps the 38.50 s best.
+  - No `LogType.Error/Exception/Assert` from `Assets/Scripts` in either run (the harness fails the suite on any such entry); 0 `error CS`.
+  - Measured placement: both courses resolve every anchor onto real city geometry — Downtown Dash 7 checkpoints (Teal setbacks/roofs, Midtown warehouse, Slate tower, north glass leap), Vertical Ascent 9 checkpoints with **+106.2 m** net gain from street start (y 0.12) to the 107.80 m skyline summit.
+  - Measured rewards: first completion Downtown Dash **+75 XP** once, 52.00 s rerun **0 XP** (best 45.00 s kept), 38.50 s run **+25 XP** and new best, Vertical Ascent first completion **+110 XP**; 20+ checkpoint activations and burst effects created **0 new renderers** (209 pooled).
+  - Measured HUD/camera: parkour card at (27.5, 120) with 247.5×142.5 bounds never overlaps the crosshair at (787.5, 587.5) in third- and first-person; camera collision volume stays clear of every marker; universal jump, double jump, Speed secondary and Fire primary all work mid-trial.
+- **Two verifier bugs found and fixed by the live run** (suite-only, no gameplay change): the harness asserted HUD visibility 2 frames after city entry while free-play's 7 s mission briefing deliberately suppresses every guidance card, and then after `DismissBriefing` during the `BriefingFadeSeconds` (0.25 s) fade, when `Shown(Briefing)` is still true. It now dismisses the briefing and waits for the card to actually hide.
+- **UNVERIFIED (human playtest)**:
+  - Hands-on traversal feel, target-time tuning (48 s Downtown Dash / 80 s Vertical Ascent), marker readability in day/night lighting, and sustained standalone FPS. Batch Play Mode measures logic and layout, not frame pacing on the target machine; a human must run the courses to judge whether the target times are fair.
+
+
+## Battle Lab on the Home screen — 2026-10-21 (`codex/synergies-2-final-four`)
+
+The Combat Lab from `codex/combat-lab-enemy-expansion` is now reachable from the Home menu in this checkout as a **BATTLE LAB** chip, using the branch's own lab runtime (no Skirmisher/Bulwark or Endless-wave changes were taken).
+
+- **Route**: `ModeScreens.BuildHome` adds the chip to the same extras row as FREE PLAY / ENDLESS FIGHT, gated on `Resources.CombatLabSettings` existing, so the route appears only where the lab data is present. The chip calls `GameFlow.OpenCombatLab()`, which loads `Assets/Scenes/CombatLab.unity`; `GameFlow.SceneReady` dispatches `CombatLab.Build()` for that scene name (the branch's single hook). The scene is also in `EditorBuildSettings`, and `Overpowered > Combat > Open Combat Lab` still opens it directly.
+- **Practice isolation**: `WorldSession` is a partial class with `IsPractice`; the lab session skips Heat, police, crimes, modes and XP, `PlayerProgression.InitializeTransient` copies a snapshot with a null save path, and `PowerUser.RestorePracticeEnergy` / `WorldSession.RestorePracticeHealth` only act in practice. `CityNpc` holds position in a practice arena instead of querying the generated sidewalk graph.
+- **Deliberately not merged**: Skirmisher/Bulwark archetypes, their guard/evasion code, and the Endless wave-table integration stay on the source branch, so this checkout's combat balance and enemy roster are unchanged. `CombatLabSettings.asset` therefore lists the three existing archetypes (Rusher, Gunner, Brute).
+
+### Verification
+
+`Unity -batchmode -executeMethod BattleLabVerification.Run` → **32/32 PASS, 0 FAIL, exit 0** (`Verification/BattleLab/results.txt`); no `error CS`; the personal save (`~/Library/Application Support/Hen Hernquist Lab/Overpowered Prototype/overpowered-progression.json`) is byte-identical after the run.
+
+- Positive: chip present, labelled, enabled, same 31.5 px chip row as FREE PLAY, does not overlap the HERO MODE card; the chip's own Clickable handler loads the lab through GameFlow; practice session is the active `WorldSession` with a `CharacterController` hero and 3 configured archetypes; spawn one/group/repeated spawns stay within the 12 cap; shared damage path defeats them; clear empties the arena; health and energy restore; leaving returns Home with the lab destroyed and the chip still there.
+- Negative: no `GameModeSession`, one metadata sidewalk instead of a generated city, no district context, no save path on the practice profile, lab defeats pay 0 XP and raise 0 Heat.
+- **Limits**: batch mode proves the route and the isolation logic, not how the arena feels. The panel's F2/Esc flow, camera framing and performance need a human in Play Mode; also unverified is the `CombatLabVerification` suite from the source branch (it depends on the Skirmisher/Bulwark code that was not taken).
+
+
+
+## Combat Lab + Skirmisher/Bulwark expansion — 2026-10-21 UTC (Codex isolated branch)
+
+Branch `codex/combat-lab-enemy-expansion`, worktree `/Users/melaniehernquist/.codex/worktrees/combat-lab-enemy-expansion/op-overnight-recovery`, baseline `2ed79a9`. No merge/push. Phase commits: `c03745b` isolated lab, `39666d2` Skirmisher, `a6bb246` Bulwark, `2bc60ef` Endless table. Detailed launch/controls/tuning/file inventory, verification commands, limitations, human checklist and merge notes: `docs/combat-lab.md`.
+
+Implemented: dedicated CombatLab scene + Editor menu; clean 72 m runtime arena/NavMesh with shared cover and existing BreakableProp crates, no city generation; copies current saved Forge loadout into deep-cloned PlayerProgression with null SavePath. No mode/missions/police/Heat/rewards; health/energy restore; all-five spawn/group/owned-clear; cap12; immutable difficulty change through scene reset; full reset refreshes existing cooldown/status/VFX lifecycles. F2/Esc controls pause combat, banner shows difficulty/count; Return Home discards practice state.
+
+Skirmisher: shared rigged mannequin/Animator + shared visor/helmet/armor, 7.8 m/s, .75x health/.6x damage, .38s first windup, two-hit burst with .26s followup, 1.4s final attack recovery. Evasion: 4.5s cooldown, .22s tell, <=2.2m lateral/3m forward, .32s travel + .6s stationary recovery, 1.8m retreat; NavMesh/path/capsule clearance checks before travel and again after tell; no collider/invulnerability/warp. Ice and Darkness use existing control contracts.
+
+Bulwark: shared shield/armor and Animator, 2.7 m/s,1.8x health/1.5x damage, 1.05s committed bash, 2.5s exposed recovery. Central CityNpc.Damage resolves difficulty once then guard: 110-degree front cone,65% reduction,75 absorbed-damage integrity,1.8s break/rearm, >=900 impulse stagger; generic Freeze/Root disrupt. Side/rear/overhead and attack/recovery/control windows exposed. Final resolved value feeds existing health/stats/event/HUD. CombatImpact supplies true area origin; older direct/deferred callers fall back to attacker centre (known metadata limit for moving-attacker DoT/indirect hits). No per-power immunity/special-case dispatch.
+
+Both Hero/Villain Endless modes share the extended composition: Rusher from1 weight3, Gunner2/2, Brute3/1, Skirmisher3/2, Bulwark5/1. Existing cap12, spawn validity, reinforcement/death/round logic and centralized stats unchanged. Hero/Villain campaign remain encounter-based; Free Play has no director/auto-waves. No miniboss/events enabled. Movement, CityDistrict/CityLayout, powers/signature mechanics/tuning, render pipeline, Sidekick vendor assets and rooftop scope unchanged. Original untracked PowerMechanics test scripts remain untouched there; stable untracked PoisonProjectilePool metadata copied byte-exact for the tracked script.
+
+Initial delivery used static evidence while the exclusive Unity slot was unavailable. The developer then reserved Unity for Codex combat; strictly serial native verification supersedes that initial unverified status. Native fixes: `d0e9cca` initialization/independent evasion cooldown; `948a695` full-height UI/practice HUD and valid secondary fixtures. Final verification commit records all current evidence; see branch HEAD.
+
+VERIFIED: **6,161 PASS / 0 FAIL across 12 selected Unity 6000.6.0f1 processes**, all exit0, all personal-save/Sidekick database hashes unchanged. Exact entries/counts/times/source hashes and retained failed attempts: `Verification/CombatLab/selected-evidence.json`; full report/checklist: `docs/combat-lab.md`. Two assembly compilations +31 executable guard-policy +80 static data/baseline controls also pass; three existing analyzer warnings remain. No source/vendor asset, movement/power/signature tuning, city generation or rooftop scope drift. Fresh regression output from 29 historical verification paths is archived and those historical files restored by hash.
+
+Native lab controls include real damage/HP, attacks/death, single resolved events, finite hittable evasion/bursts/recovery, directional guard/break/rearm and ordinary control, all-five capped spawn/owned-clear, no personal rewards/Heat/save mutation, reset/restore and separate-process reload. Matrix covers48 primary/signature sessions (8 x2 enemies x3 difficulties) and the four CURRENT selectable Forge secondaries (Phase Shift, Speed, Force Field, Teleport). The legacy Flight resource is not selectable by any current hero; refusal is verified, correcting the initial static handoff's mistaken five-secondary claim. Matrix uses stationary vulnerable targets; active defense is separately tested. Rendered 720p/1080p controls, actual UI submissions, all-three-difficulty guard/HP and ten clean resets pass. Endless modes pass live composition/kill/reinforcement/cap/faction/Free Play controls, followed by Combat/Balance/Forge Run+Reload/final signatures/difficulty regressions.
+
+Retained failures: initial NavMeshPath constructor exception, existing Editor Search startup exception (local ignored Search.settings indexOnEditorStartup=false, no global change), three Flight/Teleport fixture assertions,16 UI layout assertions, stale three-archetype combat assertion, and legacy Mode/Combat sampler/watchdog timeouts. All corrected with subsequent passing evidence; no failure is counted as a selected success. Combat watchdog now uses900 monotonic seconds; bounded render samples use120 warm/240 measured/180 profiled frames with unchanged scene/camera, Mode allows1800 Editor seconds. Original failed UI captures/process counts remain under named attempt folders. No gameplay error filtering.
+
+MEASURED short Editor lab sample (one explicit1280x720 render/frame,180frames): accepted final-gates-01 idle render CPU median/p95 .716/.764ms, whole frame2.672/3.078ms, GC1338B/frame;12live mixed enemies render1.271/1.439ms, whole8.718/10.252ms, GC1355B/frame. Earlier accepted idle2.479/3.194ms vs mixed9.964/22.436ms; earlier pilot2.441/2.771 vs9.577/13.237ms, retained to expose variability. City waves1/5/6 with3/11/12enemies and hovering healed hero:181.22/83.10/78.27FPS, p955.87/16.29/16.78ms, skinning.201/.557/.602ms, batch overhead.994/3.124/3.548ms. Grounded wave5:92.68FPS, mean/p9510.79/14.80ms,10telegraphs,max2windups. Forge idle/FX1/FX2/idle50.96/50.37/45.16/40.65FPS,draws307.1/314.3/315.0/306.0,pool6. These are different short Editor fixtures, not a controlled before/after comparison or standalone FPS claim. ALL older performance measurements above remain intact.
+
+UNVERIFIED: physical input, human feel/balance, precise aim at normal combat speed, cover/collision under moving props, long-running allocation/performance and standalone build. Indirect hits without an explicit source origin use the attacker's current centre, so moving-attacker DoT guard direction remains an explicit metadata limitation; dynamic obstacles can enter an already validated evasion route. Shared mesh/material attachments, finite queries and cap12 are verified, but existing humanoid fitting/skinning and combat costs remain. Human acceptance checklist and merge notes are in the handoff. No merge or push.
+
+Latest presentation observations: MEASURED lab idle: one explicit 1280x720 camera render per frame, 180 frames; render CPU median/p95 0.587/0.653 ms; whole-Editor frame median/p95 2.279/2.563 ms; whole-frame GC median 1338 B; live NPCs 0. Not standalone FPS or a sustained combat benchmark. MEASURED lab 12 mixed enemies: one explicit 1280x720 camera render per frame, 180 frames; render CPU median/p95 1.111/1.471 ms; whole-Editor frame median/p95 7.424/9.656 ms; whole-frame GC median 1355 B; live NPCs 12. Not standalone FPS or a sustained combat benchmark.
+
+
+## Combat enemies integrated into the playable checkout — 2026-10-23
+
+User requested immediate integration of Skirmisher and Bulwark into the actual game, superseding the earlier isolated-delivery no-merge instruction. Merge `767ee20` combines `76b17fd` combat with `536c73f` playable parkour/BATTLE LAB. Both new types are available through Home BATTLE LAB; Hero/Villain Endless eligibility remains Skirmisher3 and Bulwark5. Original enemy types, campaign/Free Play behavior, current Home route, parkour data/code, traversal and power/signature tuning are retained. Target is the normal `/Users/melaniehernquist/Documents/ChatGPT/op-overnight-recovery` checkout on `codex/synergies-2-final-four`; no push.
+
+Fresh combined-game evidence: **828 PASS / 0 FAIL across 9 serial Unity processes**, all exit0 and unchanged personal-save/Sidekick DB hashes. Home38 (explicitly spawns/defeats both new types), Lab369+Reload4, Parkour84+Reload5, ModeExpansion179+Reload10, Forge136+Reload3. Assemblies compile (3 existing analyzer warnings), guard31/data80 pass. Exact sources, preserved-feature hashes, per-process output and fresh artifacts: `Verification/CombatIntegration/20261023`; report: `docs/combat-integration.md`. Archived 17 fresh outputs and restored prior verification files byte-for-byte. Both complete historical STATUS sections/performance data are retained. Local checkout changes are preserved separately; no unrelated changes are committed. Human feel, physical input and sustained standalone performance remain unverified.
+
+Actual playable checkout updated to integration `6d24464`; final audit confirms all1,005 pre-existing local files preserved, including the local ignore additions and exact script metadata GUID. Actual-checkout runtime/Editor compilation (including untracked PowerMechanics sources) passes with0errors/3existing warnings; guard31passes. Evidence: `Verification/CombatIntegration/20261023/checkout-transfer-audit.json` and `actual-checkout-static`. Original local edits remain uncommitted; no push.
+
+
+## Hero Forge 2.0 — VECTOR modular appearance slice — 2026-10-23
+
+Branch `codex/vector-modular-customization`, based on integrated `fef5fac` (eight Synergies 2.0 signatures, full combat enemies/Battle Lab and parkour). No merge or push. Phase checkpoints: `115c3a4` fitted assets/catalog/save/color cache; `d0467c9` shared preview/gameplay integration; `68bd2e9` skinning refresh + visual/save/gameplay checks; `80eddb6` expanded form scrolling/layout controls. Full asset inventory, architecture/save behavior, missing-art requirements, extension instructions and human checklist: `docs/vector-customization.md`.
+
+Implemented: original appearance remains safe default; VECTOR has a second configurable starter-armor body with light fittings, Hood and Hood + face cover, primary/secondary/accent palette channels, existing 400×500 live Forge preview, additive per-hero `ProgressSave.HeroAppearances` outside reconstructed HeroLoadout, atomic save/load and shared gameplay assembly in normal city and Battle Lab. Unknown/unavailable IDs are retained with render-only fallback. Legacy colors and all progress/loadout/signature/difficulty/parkour fields survive; switching powers does not reset appearance. TITAN/NOVA keep their original optimized bodies, Avatars and appearances. One existing Animator/skeleton/controller, no root motion, no physics/stat/power tuning or pipeline changes. Cosmetics assemble before the first-person renderer cache; live-session mutation is refused.
+
+Art scope: native editor bake extracts exact authored ranges from VECTOR's fitted optimized mesh, verifies FBX UV/vertex boundaries and source/extracted posed skinning (maximum difference below 0.001 mm). Modular body 14,402 vertices / 65 bone entries; Hood 872 / 1; Hood + face cover 1,963 / 3. No double helmets/gloves, re-rigging, runtime mesh generation or vendor/database/material edits. Both requested chest emblems have no adequate installed art: Chevron and Bolt are explicitly unavailable/disabled, with exact artist handoff requirements. Present art is Sidekick starter armor; a polished sleek superhero suit/masks would require approved external artist work. No placeholder superhero, asset purchase or download.
+
+VERIFIED: final selected **679 PASS / 0 FAIL across nine serial Unity 6000.6.0f1 processes**, plus **39 native asset-bake checks**. VECTOR132 + separate Reload4; Forge136 + Reload3; Sidekick102 + Reload7; first-person211 + Reload5; Humanoid79. Selection and exact process evidence: `Verification/VectorCustomization/selected-evidence.json`. Covers actual rendered masks and lower-body pixels, three color roles/protected skin/eyes/hair, scroll layout/clipping/signature reachability, old and unknown-ID saves, per-hero return, exact separate-process state, power/stat preservation, normal-city/practice spawns, first-person body/headgear ShadowsOnly/restoration, shared-controller clips and real run/jump/double-jump/backflip/climb/melee/signature dispatch. All selected processes exit0; personal-save and Sidekick database hashes unchanged.
+
+Performance scope: 96 explicit preview edits preserve exact model/Animator/camera/RenderTexture/material identities and unchanged live Mesh18 / Material67 / Texture2D285 counts. Runtime suit + face-cover package: 16,365 vertices / 68 bone entries / two renderers / one shared cached material / one Animator, versus original 19,510 / 88 / one renderer. The extra renderer adds submission cost; this is not proof of higher FPS. No per-frame appearance rebuild; rapid changes coalesce into one following-frame capture after Unity refreshes skinning buffers. Existing performance history/NPC mannequin policy preserved.
+
+Historical attempts retained: initial logic-only passes missed incomplete same-frame skinned preview captures; an explicit lower-body pixel control then failed (`gates-3`) and drove deferred refresh. Screenshot review caught compressed/overflowing form rows; explicit viewport sizing/clipping and scrolling checks fixed it. `ui-final` retains a test-only unsupported IResolvedStyle.overflow compilation failure, corrected to IStyle.overflow.value before final gates. No unresolved failure in the selected evidence; do not count earlier logic-only passes as visual acceptance.
+
+Preservation: 1,002 task-start modified/untracked files verified byte-identical; 524 pre-existing Forge/Sidekick/first-person/Humanoid verification files restored exactly. 66 fresh changed/new regression artifacts retained separately; proof in `Verification/VectorCustomization/preservation.txt`. Existing unrelated local work remains in place.
+
+UNVERIFIED / remaining art: two chest-emblem meshes, human art/polish approval, hardware-input feel, all day/night/near-camera angles, long-session memory behavior and sustained standalone CPU/GPU/draw-call comparison. No standalone build or polished-superhero completion claim. Open Home → HERO FORGE → VECTOR → SUIT: Starter armor · light fittings to try the available package; use scrolling to reach all power/signature controls.
+
+
+## PULSEBREAKER miniboss — Endless elite — 2026-10-25
+
+Branch `feature/pulsebreaker-miniboss` in worktree `../op-pulsebreaker` (based on committed `eb5290c`). No merge or push. Full
+implementation handoff, attack tables and human checklist: `docs/pulsebreaker.md`.
+
+Pulsebreaker is a `CityNpc` body with its own brain (`PulsebreakerBoss`), not a Brute with more health. It owns its frame
+(`CityNpc.Update` returns into `boss.Tick()` before `NpcLod` and the archetype cycle), takes exactly one `AttackToken` per
+attack and releases it in recovery, and routes every hit through the existing boundaries: damage to the boss via
+`CityNpc.Damage` (guard, stats, `NpcDamageResult`, XP/Heat, `OnDefeat`), damage to the player via `WorldSession.DamagePlayer`
+plus `FeelDirector.PlayerHit`. Three telegraphed attacks: Shockwave Slam (1.00 s windup, 3 m core disc, ring expanding to 8 m
+in 0.45 s, 1.20 s recovery, jumpable above 1.3 m), Pulse Cannon (1.35 s windup, aim locked at commit, 24 m/s bolt from a
+3-object pool with a 30 m cap, 1.00 s recovery, blocked by walls), Overdrive Rush (0.80 s windup, capsule + NavMesh validated
+lane that shortens rather than clipping, 26 m/s capped at 0.45 s, 1.50 s miss recovery / 0.60 s on hit). Phase two at
+`HealthFraction <= 0.40`, once, damageable during the 0.6 s transition, gaps x0.6, recovery x0.7, move x1.15, a 40% chance of
+one chained follow-up, reactor/gauntlets cyan -> fire, HUD `PHASE 2`; death always wins over the transition. Every player hit
+is capped at `MaxHealth x 0.25`, so no single boss hit can kill from full.
+
+Numbers against the shipped values: round 5 Normal Endless is `HealthFor(5) 104 x slot 8 x archetype 1.0 = 832 HP` mean
+(+-10% spawn roll; 769-906 observed) at `DamageFor(5) x 1.6 = 17.9` base (slam 17.9 / cannon 22.4 / rush 16.1 before the cap),
+versus the previous Brute-slot miniboss's 2,496 HP, 40%-of-a-bar slam and ~55 s reference-DPS fight. Rounds 10/15/20 scale
+through the existing `HealthFor`/`DamageFor` only; nothing double-applies difficulty. `FreezeResistance .5` /
+`RootResistance .6` are shared multipliers on the existing `Freeze`/`Root` entry points (1 for every other enemy), not special
+cases inside powers.
+
+Spawning is Endless-only by construction: `hero`, `villain` and `free-play` have no `Director`, BATTLE LAB is a practice
+session with no director. `EndlessWaveEvents.MinibossArchetype` now points at `Enemies/Pulsebreaker` with `MinibossEvery 5`
+and the untouched slot multipliers (health x8, damage x1.6, alive cost 4). One live boss (`Attach` refuses a second,
+idempotent on the same body); the kill flows through the existing `OnDefeat -> EndlessWaveState.Defeated` path. Boss HP is read
+by a new `GameHudBoss` bar every frame and the small floating enemy bar is suppressed for it, so there is one readout.
+
+VERIFIED: **428 PASS / 0 FAIL across two serial Unity 6000.6.0f1 processes**, both exit 0, personal save and Sidekick
+database hashes unchanged. `PulsebreakerVerification.Run` 420 PASS / 81.16 s and the separate-process
+`PulsebreakerVerification.Reload` 8 PASS / 28.74 s (level 3 / 15 XP persisted, saved ice+strength loadout intact, imported
+archetype/tuning/miniboss slot intact, no boss in the hub). Evidence: `Verification/Pulsebreaker/final/manifest.json` with
+per-process logs and check lists. Covered live: mode gating, Free Play containing no boss at any frame and never showing the
+bar, rounds 1-6 of a 1-per-wave Endless clone (no boss before 5, exactly one at 5, `MinibossKills` recorded once, round
+advances, none at 6), boss HP against `HealthFor(5) x 8 x difficulty`, the bar against the authoritative fraction, measured
+1.00 s slam windup with telegraph shown then hidden, ring damage on a grounded player, distance and 2.2 m-height dodges,
+token release, cannon lane telegraph + one pooled bolt + hit, lane-dodge control, wall-block control, rush telegraph, 10.2 m
+bounded travel, dodged-rush miss recovery, rush stopped on the near side of a wall, phase two once at 38-40% with the bar
+switching and never repeating, death in phase two and death during the phase transition, and regression controls (a Rusher
+still runs its own cycle, ordinary enemies keep freeze resistance 1, a 2 s freeze becomes 1 s on the boss, freezing mid-windup
+cancels and hides the telegraph, no token leak, boss thaws and resumes a valid state).
+
+Retained failed attempts during this work: the first live run exposed that `CityNpc.Update` never called the boss brain at all
+(330 PASS then a fail on `Active` clearing) - fixed by the documented `Update` hook, and the suite then ran the full attack
+matrix; a `ClearLane` fixture that assumed a fixed lane length made the slam damage check flaky and was replaced with explicit
+`Agent.Warp` fixtures; the first Reload claimed XP that the run had never granted (boss kills used a null source) and was fixed
+by granting XP through the real `AddXp` API before the reload.
+
+MEASURED: nothing new. No FPS, frame-time or allocation claim is made for the boss. Its cost is one `CityNpc` plus a header
+brain, three pooled bolt cubes, two primitive gauntlets, one reactor sphere and one process-wide ring mesh, all sharing
+`CityMaterials` palette swatches; there is no per-frame instantiate, no per-frame material creation and no full-scene query.
+Prior performance history above is unchanged and no detail was cut.
+
+UNVERIFIED: human feel and read - whether the 3 m core disc plus the fast ring reads clearly at combat speed, day/night
+contrast of the cyan/fire reactor, physical-input dodging, camera shake comfort, and sustained standalone frame rate with the
+boss plus a full wave. **Missing art:** no bespoke armored boss model, no authored reactor/gauntlet VFX, no custom animations;
+the silhouette is the scaled (1.25) shared mannequin plus primitives and the shared `Hurricane Kick`/`Shoot`/`Punch`/`Taunt`
+clips. A real boss armor set is the largest remaining presentation gap. Human checklist: `docs/pulsebreaker.md` section 12.
+
+
+## Enemy Spawn Director 2.0 — progressive archetype curves + boss rounds — 2026-10-25
+
+Branch `feature/enemy-spawn-director-2` in worktree `../op-enemy-spawn-director`, based on `eb5290c` and fast-forwarded to
+`3301e39` (the committed Pulsebreaker miniboss; nothing unrelated came with it). No merge, no push. Design/verification
+handoff and the human checklist: `docs/enemy-spawn-director.md`.
+
+Repository truth that shaped this work: only `endless-fight` and `endless-fight-villain` have rounds (both share
+`ModeDirectors/EndlessWaves.asset`); `hero`, `villain` and `free-play` have no `Director` (Hero/Villain are encounter-driven,
+Free Play is ambient), and BATTLE LAB is a practice session. The director also had **no `Events` assigned**, so the wave-events
+asset existed but was never live and Pulsebreaker could not spawn in the real game at all.
+
+Implemented: `EnemyCompositionCurve` (five archetypes, unlock rounds, and a wave-dependent weight with `Standard` and
+`Endless` shapes) chosen by `EndlessWaveEvents.CurveKind`; `EndlessWaveDirector.ArchetypeFor` now feeds the existing
+deterministic weighted round-robin from either the curve or the untouched `Composition` weight table. Weights are always
+finite, non-negative, normalised over the archetypes unlocked that round, so a locked enemy cannot be drawn, the Rusher
+never disappears (floor .05, renormalised) and the mix is exact rather than randomly lumpy. `MinibossRegularCost = 3` trades
+three regular spawns for the boss on boss rounds; the events asset is now assigned to the shipping director with the
+**curve and the miniboss schedule only** (elites and modifier waves off, flawless bonus 0, so existing wave scoring is
+unchanged) and Pulsebreaker every 5th round.
+
+Standard: rounds 1-2 48/34/18/0/0; 3-4 39/29/19/13/0; 5+ `0.32-.07t / 0.29-.03t / .19 / .12+.05t / .08+.05t` with
+`t=clamp01((r-5)/15)`, settling at 25/26/19/17/13. Endless (shipping): 1-2 48/34/18/0/0; 3-4 38/30/20/12/0; 5+ Gunner .28,
+Brute .20, Skirmisher `min(.22,.12+.005(r-5))`, Bulwark `min(.16,.08+.004(r-5))`, Rusher the remainder - 32/28/20/12/8 at
+round 5, 23/28/20/17/12 at 15, 14/28/20/22/16 at 25 and beyond. **Deliberate adaptation:** the existing introduction rounds
+(Gunner 2, Brute 3, Skirmisher 3, Bulwark 5) are preserved instead of fielding Gunners and Brutes on round 1, so rounds 1-4
+renormalise over what is unlocked (round 1 is Rusher-only, round 2 is 58.5/41.5) and the published tables hold exactly from
+round 5. Counts, cadence, `MaxAlive 12`, spawn-ring validation and reinforcement are unchanged; the brief's fallback N(r)/I(r)
+curves were not layered on the existing growth. The `Standard` curve has no shipped consumer yet because no shipped mode has
+rounds; pointing a finite round mode at a director whose events use `CurveKind = Standard` enables it with no code change.
+
+VERIFIED: **2,451 PASS / 0 FAIL across four Unity 6000.6.0f1 processes**, all exit 0, personal save and Sidekick database
+hashes unchanged. `SpawnCurveVerification.Run` 1,962 PASS / 187.6 s (curves at rounds 1,2,3,4,5,10,15,20,25,50,100: finite,
+non-negative, sum 1.0000, locked archetypes exactly 0, Rusher never 0, no archetype over 60%; published tables at 5/15/20/25/100
+to three decimals; 200-spawn drawn mix exactly 64/56/40/24/16 at round 5, 46/56/40/34/24 at 15, 28/56/40/44/32 at 25; wave-1
+Rusher-only, wave-2 Rusher+Gunner, wave-3 +Brute+Skirmisher, wave-4 still no Bulwark, wave-5 all five; legacy WeightTable
+control; plans 1-30 with a boss exactly on multiples of 5, regulars minus 3, one boss slot, no elites; live Extreme Endless
+where wave 5 is the boss round with 8 regulars + one Pulsebreaker carrying the boss brain, exactly one boss, the alive budget
+holds every frame, the kill is counted once and round 6 follows; Free Play with no director, no boss, no boss bar and intact
+ambient population). Regressions on the new shipping data: `EndlessEventsVerification.Run` 43 PASS / 0 FAIL (with
+`--combat-roll 0.5` for exact stat comparisons, which is what that suite needs), `PulsebreakerVerification.Run` 446 PASS /
+0 FAIL, and `EndlessSimulation.Run` exit 0 with 9 PASS / 0 FAIL in its results file for waves 1-50 including the boss round
+trade.
+
+Difficulty application is verified exact rather than inferred: with a fixed combat roll on Extreme the round-5 Rusher spawns
+at 67.08 HP = `HealthFor(5) 104 x archetype 0.6 x 1.075`; a doubled multiplier would be 72.11. Composition is identical across
+Normal/Hard/Extreme by construction (the curve has no difficulty term).
+
+Retained failed attempts: `Verification/SpawnCurve/regressions` (EndlessSimulation first run, `DirectoryNotFoundException`
+because a fresh worktree had no `Verification/EndlessSimulation/` folder to write `waves.csv` into - environmental, then
+passed) and `Verification/SpawnCurve/regressions3` (EndlessEventsVerification without the fixed combat percentile, whose
+0.05 HP tolerance cannot hold against the +/-10% spawn variance; its documented `--combat-roll 0.5` invocation passes).
+Neither is counted as a pass.
+
+UNVERIFIED: how the mix and the round-5 boss round feel at human speed, whether 8 regulars plus a boss reads as fair, difficulty
+pacing beyond the single fixed-roll measurement, Hero/Villain encounter composition (untouched, no rounds to test) and
+sustained standalone frame rate. Elites and modifier waves remain deliberately off in shipping and are not balance-tested
+here. Human checklist: `docs/enemy-spawn-director.md` section 10.
+
+## TWO MODES + GUARANTEED PULSEBREAKER ROUNDS — 2026-10-25
+
+Branch `feature/two-modes-boss-encounters` in worktree `../op-two-modes` (base `44acb44`). No merge, no push. Design and
+the human checklist: `docs/two-modes.md`.
+
+**Why Pulsebreaker never appeared.** Not a spawn bug: the boss existed only on its own feature branch. The checkout the game
+was opened from (`op-overnight-recovery` at `eb5290c`) predates `3301e39`, so it has no `PulsebreakerBoss`, no
+`Enemies/Pulsebreaker.asset` and no miniboss slot in its director. In addition, the baseline director had no `Events` asset
+assigned, so even a build containing the boss had no boss round. This branch is the tree that contains the boss, the events
+asset is live on `ModeDirectors/EndlessWaves.asset`, and the boss slot is now reserved and retried rather than
+budget-dependent.
+
+**Two modes.** `GameModeDefinition` gains menu data (`MenuHidden`, `MenuTag`, `MenuTagline`, `CardGlyph`, `UseCardAccent`,
+`CardAccent`) and `ModeScreens.BuildHome` builds cards from the visible playable definitions in `MenuOrder` instead of
+hard-coding Hero/Villain. `endless-fight` and `free-play` are visible; `hero`, `villain` and `endless-fight-villain` are
+`MenuHidden` but still `Playable` and loadable by id (`ModeScreens.LaunchModeById`, `GameFlow.Select`), so internal side
+behaviour, the verification suites and old saves keep working - no enum, save field or gameplay code was deleted. Hero Forge
+stays a button, BATTLE LAB keeps its route. `GameFlow` and `ModeScreens` otherwise untouched.
+
+**Guaranteed boss rounds.** `bossRound = round >= 5 && round % 5 == 0` via `EndlessWaveEvents.MinibossEvery = 5`. The boss is
+slot 0 of the plan (before every regular body) and `EndlessWaveState.SpawnBossSlot` spawns it without waiting for the alive
+budget, with a wider placement search (3 rings, 4x candidates), a bounded arena-floor fallback after `BossSpawnRetryLimit = 8`
+attempts, retry on the next tick, `BossSpawnDiagnostic` + a HUD message when placement fails, and a guard that refuses to
+create a body while another miniboss is alive (so a retry can never leak an orphan or duplicate a boss). `MinibossRegularCost
+= 3` trades regular bodies for the boss; `MinibossAliveCost = 4` of `MaxAlive 12`; health/damage stay on the existing wave
+formulas x the slot multipliers (x8 / x1.6) x the single existing difficulty multiplier. Measured on Normal: round 5 = 832
+max HP, 17.9 contact damage; round 10 = 1109 HP, 24.3. Free Play has no `Director`, so waves and bosses cannot start there.
+
+**Boss bar.** `Hud/GameHudBoss.cs`: one top-centre panel (560 logical px at y 104) built once and driven every frame from
+`PulsebreakerBoss.Active` and the authoritative `CityNpc.CurrentHealth/MaxHealth`. Crimson (`CityColor.Red`) in phase 1,
+`CityColor.Fire` with `PHASE 2 · OVERDRIVE` and an `OVERDRIVE` tag from the 40% shift. Visible only while the boss is alive,
+hostile, inside 90 m, and the session is running with no menu open; hidden for ordinary enemies and gone on death, despawn,
+pause, results and city unload. It is one element in the existing `OverlayRoot` (no accumulation, no per-frame allocation).
+
+**VERIFIED** (Unity 6000.6.0f1, batch Play Mode, this worktree, fresh isolated saves, each process checked by exit code):
+
+- `TwoModesVerification.Run` (new, `Verification/TwoModes/results.txt`): **124 PASS / 0 FAIL, exit 0**. Exactly two visible
+  modes in menu order with Hero/Villain/Endless (Villain) Playable-but-hidden; the two real cards render side by side with the
+  Forge and Battle Lab routes and no Hero/Villain card; real card submits start Endless (rounds 1-2 clear and progress) and
+  Free Play (no director, no wave state, no boss on any of 3 s of frames, no boss bar); the schedule is exact for rounds
+  1-30 (boss only on 5/10/15/20/25/30, first slot reserved, -3 regulars, identical for every run seed) with negative controls
+  on 1-4, 6-9, 11, 14 and 16; live rounds 5, 10 and 15 each spawn a real hostile aggroed Pulsebreaker with the bar showing the
+  authoritative fraction, following real damage, one bar element, the kill counted once toward completion and the bar gone
+  afterwards; rounds 11-14 carry no boss on any frame; the finished run's save resolves every mode id and keeps best score
+  and wave.
+- `PulsebreakerVerification.Run`: **435 PASS / 0 FAIL, exit 0** (the bar phase label is the new `PHASE 2 · OVERDRIVE`).
+- `MenuPresentationVerification.Run`: **45 PASS / 0 FAIL, exit 0** (rewritten for the two cards, results flow reached through
+  by-id Hero/Villain launches).
+- `DifficultyVerification.Run`: **1415 PASS / 0 FAIL, exit 0** (layout checks now run on the two cards that exist).
+
+**FAILED, and not counted as passes** - both are stale expectations from earlier features, not from the menu change, and both
+stop long after their menu sections pass:
+
+- `ModeExpansionVerification.Run` **FAILED** at `WAVE 5: inconsistent enemy Pulsebreaker ... health=846.57 expected 104.00
+  damage=17.92 expected 11.20`: its `Sample` stat loop predates the boss slot, so it reads the boss as a regular body. The
+  menu and wave-1..4 sections now pass (130 PASS, including the two-card catalog and by-id Hero/Villain launches) after
+  updating that loop to take the wave base from the director and the documented +/-10% spawn health roll (waves now mix
+  archetypes, so deriving the base from the first body could not hold). Wave sizes on boss rounds, boss multipliers and the
+  later wave-5+ expectations still need the same treatment; the equivalent ground is green in `SpawnCurveVerification`,
+  `PulsebreakerVerification` and `TwoModesVerification`, so this suite was not rewritten here.
+- `AudioVerification.Run` **FAILED** at `Owned Telekinesis + Flight equipped through PlayerProgression.SetLoadout`: its
+  `EquipSession` helper still pairs the legacy, non-equippable Flight power, which the Hero Forge gate refuses. 82 PASS before
+  that point; the suite's Home menu step now hovers/submits the Free Play card and its unequipped-power control skips the
+  session's own two equipped powers instead of assuming a Flight+Strength default.
+
+**UNVERIFIED**: hands-on feel of the boss and its telegraphs at human speed, readability at dusk/night, the bar in
+first-person (it is the same `OverlayRoot` element with no camera branch, but not measured), sustained standalone frame rate,
+and the authored boss armor. Pulsebreaker still wears the shared humanoid rig with a scaled silhouette and energy VFX; a
+bespoke armor set remains the largest presentation gap. `docs/two-modes.md` section 8 is the playtest checklist.
+
+## HEALTH ON KILL — 2026-10-25
+
+Branch `feature/health-on-kill` (base `58a0156`, the two-mode/Pulsebreaker tree). No merge, no push. Tuning:
+`Assets/Resources/HealthOnKill.asset`; code: `HealthOnKill.cs`, `WorldSession.HealPlayer`, `Hud/GameHudHeal.cs`.
+
+**One funnel, no per-power code.** `CityNpc.Damage` is already the only place an NPC's health reaches zero (after difficulty,
+guard and the authoritative health write), so it now calls `HealthOnKill.OnEnemyDefeated(world, this, source)` exactly once per
+death. Direct hits, melee, signatures, telekinesis impacts, poison/Darkness/Solar-Flare ticks and every delayed effect in the
+project already reach that same call with the hero's own `PowerUser`, so no power was edited and no attribution was guessed:
+`source == world.Powers` (or a `PowerUser` on the hero object) is the ownership test. `WorldSession.PlayerHealed` carries the
+APPLIED amount and the HUD only draws that number - no predicted or invented value. `CityNpc.KillRewardClaimed` makes the
+reward once per enemy life, so a repeated death notification, a second damage call or a despawn can never pay twice.
+
+**Formula** (`HealthOnKillTuning`, normal: `min(W x (0.04 M + 0.08 missing), 0.18 M, missing)`; boss:
+`min(0.20 M + 0.15 missing, 0.35 M, missing)`). `M` is `WorldSession.MaxHealth` at the moment of the kill (GameTuning x hero
+archetype x difficulty), never a constant, so a future run upgrade that raises max health is used by the next kill with no
+change here. Weights per archetype live on `EnemyArchetype.HealOnKillMultiplier` (Rusher/Gunner 1, Skirmisher 1.15, Brute 1.3,
+Bulwark 1.4, Robber 1); Pulsebreaker (any `CityNpc.IsBoss`) uses the boss formula and ignores its own weight. At M=100/H=50
+that is 8.0 / 8.0 / 9.2 / 10.4 / 11.2 and 27.5 for the boss; full health pays 0.
+
+**Eligibility.** Real combat archetype, hostile to the player at the moment of death, killed by player-owned damage, player
+alive, session running. Civilians, neutrals (a 0-star patrol cop), non-player kills, despawns and an already-claimed body pay
+nothing, with `HealthOnKill.LastBlocked` recording the reason. Combat Lab practice kills heal (the HUD health bar is live there)
+but still grant no XP/currency because `WorldSession.OnDefeat` keeps its existing practice early-out. No passive regeneration,
+no max-health change, no persistent reward. `HealPlayer` refuses to revive a dead player and cannot exceed `MaxHealth`.
+
+**HUD.** `Hud/GameHudHeal.cs` builds ONE pooled 8-label layer in the existing `OverlayRoot` (green `+N HP`, `CityColor.Lawn`),
+subscribes to `WorldSession.PlayerHealed` only while a session exists, stacks simultaneous heals, reuses the oldest label at
+saturation, and unsubscribes in `GameHud.OnDestroy`. No raycast per number (the anchor is the hero), no per-frame allocation.
+
+**VERIFIED** (Unity 6000.6.0f1, batch Play Mode, fresh isolated save, exit code checked, save and `Side_Kick_Data.db` hashes
+unchanged): `HealthOnKillVerification.Run` (new, `Verification/HealthOnKill/results.txt` + `gates4/`) **59 PASS / 0 FAIL,
+exit 0** - the whole formula table including the 0.18/0.35 caps, full-health zero, missing-health bound and TITAN's 140 max;
+then in a real Free Play session every regular archetype paid its exact value through the live death funnel (8.00 / 8.00 /
+9.20 / 10.40 / 11.20 at 50/100), a REAL poison cast killed a target over time and paid 8.00 with the killing tick credited
+to `poison` (so delayed, non-assault power damage pays through the same funnel), same-frame multi-kill paid each kill at
+the state the previous left (+22.13 of an expected
+22.13, capped at max), one claim per life, civilians / neutral cops / sourceless kills / despawns / a dead player all paid 0
+with the documented reason, respawn unaffected, a real Pulsebreaker body paid +27.50 = the boss formula, the boss cleaned up,
+and the HUD started one number per applied heal (12 numbers, last `+27.50 HP`; telemetry 11 kills / 103.66 HP). A second real
+session as TITAN (MaxHealth 140) paid 11.20 for the same Rusher kill, proving the per-hero maximum.
+`TwoModesVerification.Run` regression: **124 PASS / 0 FAIL, exit 0**, identical to the count recorded before this branch.
+
+**FAILED, pre-existing, not caused by healing**: `EndlessEventsVerification.Run` stops at `Every enemy's health matches its
+slot formula (1 elites, 0 miniboss)`; its log shows `MISMATCH Regular 36.36 vs 39.00`, `42.59 vs 39.00`, `Elite 82.61 vs 78.00`
+- the documented +/-10% spawn health roll (`GameTuning CombatRanges.EnemyHealthVariance`) that this suite's stat loop still
+ignores, the same staleness STATUS records for `ModeExpansionVerification`. Nothing in this branch changes spawn health, and
+the 17 checks before it pass.
+
+**UNVERIFIED**: human feel of sustain at real speed (is 4-8% of max per kill the right pressure?), readability of stacked green
+numbers in a crowded fight, the heal number over the hero in first-person, and interaction with the future run-based leveling
+(same API, but the upgrade system does not exist yet). Caps at the shipping coefficients never bind (raw <= 0.168 M normal,
+0.35 M boss); they are a guard, asserted as such.
+
+### HUD latency check and heal flash - 2026-10-26
+
+Report: "I don't see the health updates in real time." Measured before changing anything, with the SHIPPING `GameHud` in a real
+Endless Fight wave (`HealthOnKillVerificationRunner.RealTimeHud`, evidence `Verification/HealthOnKill/rt1/`): damage and
+healing were already on time - 50 damage put the fill at exactly 50.0%, one real wave-enemy kill through the player's own
+`PowerUser` paid +8.00 immediately and the fill read 58.0% on the next frame, with one `+8 HP` number that was actually on
+screen (`GameHud.Shown`, not just counted). So nothing was late, but an 8-point jump on a 13 px bar is easy to miss, which is
+what the report describes.
+
+Change (`Hud/GameHudHeal.cs`): the health fill now brightens toward `CityColor.Lawn` for `HealFlashSeconds = 0.4 s` after every
+applied heal and returns to `CityColor.Red` when the window ends (`HealFlashStrength` is public for tests). Same pooled
+partial class, same `PlayerHealed` input, no extra element, no allocation, and the colour is only touched during the flash.
+
+**VERIFIED**: `HealthOnKillVerification.Run` (`Verification/HealthOnKill/rt2/`) **73 PASS / 0 FAIL, exit 0**, fresh isolated
+save and `Side_Kick_Data.db` unchanged - the previous 59 checks plus: damage reaches the bar on the next frame, the heal
+reaches it on the next frame (50.0% -> 58.0%), the heal number is visible, the bar flashes (strength 1.00) and the flash ends
+on its own.
+
+Two things that still look like "nothing happened" in game, by design rather than by bug: a kill at FULL health pays 0, and
+only kills of enemies hostile to the player pay - a Villain killing friendly criminals in Free Play, or civilians, pays 0.
+A Play Mode session started before this branch compiled holds the old assembly and shows no numbers at all; leave Play Mode
+(scripts recompile) and press Play again.
+
+### Run-based XP and power evolution (Milestone 10) - 2026-10-27
+
+Endless Fight is now a run-based roguelite. `GameModeDefinition.RunProgression` (set only on `Modes/endless-fight` and its villain
+variant) creates a `RunProgress` on the session object. It is temporary by construction: it lives in the city scene, is never
+serialized (`ProgressSave` has no run field, asserted), and every session starts at run level 1 / 0 XP / no stacks no matter what
+the saved menu level is. Inside a run `PowerUser.Stats` reads `GetStats(0)` and then applies the run modifiers once, after hero
+and difficulty; Free Play/Hero/Villain/Battle Lab keep the old persistent-tier behaviour byte-for-byte.
+
+**XP and curve.** `Run/RunTuning.cs` is the single table: Rusher 10, Gunner 14, Skirmisher 18, Brute 34, Bulwark 40,
+Pulsebreaker 300, unknown/new archetypes 12. `RunMath.RequiredXp(L) = round(120 * 1.20^(L-1))` (120/144/173/207/249..., saturated
+at `int.MaxValue`, level capped at 999). A single grant may cross several levels; every level queues one pick. XP uses the same
+credited death gate as health-on-kill (`HealthOnKill.LastClaim`), so one enemy life pays once and delayed power damage pays like
+direct damage. Civilians, neutrals, sourceless deaths, despawns and a dead player pay nothing.
+
+**Upgrades.** `Run/RunUpgradeDefinition.cs` ships 52 plain-C# cards: 4 for each of the 8 shipped primaries (Fire, Ice, Darkness,
+Lightning, Poison, Telekinesis, Super Strength, Laser Eyes), 2 for each of the 5 secondaries, 5 for the equipped signature and 5
+hero/defence cards. No card exists for an unshipped power (Aerokinesis/Sonic/Morphing/Plasma/Grapple/Mirage are absent), asserted
+against the real `Resources/Powers` set. Rarity weights are level-banded (62/30/8 early, 40/38/22 from level 14), stacks are capped,
+and prerequisites must be owned. Ten mechanics (star cards) are read by the real effects: Fire twin detonation, Ice shatter scaling,
+Darkness root strength, Lightning chain targets, Poison spread targets, Telekinesis mass scaling and impact blast, Strength finisher
+shockwave, Laser pierce and held-beam overload. Every guard is a read of `RunMechanics` (0 without a run), so no shared
+ScriptableObject is ever written and every non-run mode is unchanged. The picker only ever offers equipped powers, the equipped
+signature (from run level 4) and hero cards, always includes an equipped primary, and never repeats a capped card.
+
+**UI.** `Hud/GameHudRun.cs` adds the level row (`RUN <level>`, XP bar, pending-pick count) and one recycled three-card modal. A
+level-up pauses the fight through `GameModeSession.SetPaused` (timeScale 0, enemies frozen) until the player clicks or presses
+1/2/3 (the card text is click-through, so the whole card is the button); `WorldSession` gates Esc while a pick is open, and the legacy IMGUI pause box is suppressed so only one menu is visible. XP
+popups reuse the existing fixed 16-label pool (no per-kill object); persistent-account "+XP" is suppressed during a run so one kill
+reads as one number. Picking a max-health card grants the difference immediately; a charge card refills only its own power. A boss
+kill pays its XP plus one **Epic-only** milestone pick (no Common padding; two cards when that is all the loadout has).
+
+**Boss integration.** `EndlessWaveEvents.MinibossEvery = 5` already spawns one Pulsebreaker on rounds 5/10/15..., with its `MinibossRegularCost = 3` budget trade. The run layer does not duplicate that: it pays the boss's XP and milestone and reuses the
+existing boss bar (`Hud/GameHudBoss.cs`) which reads `Npc.CurrentHealth/MaxHealth` and shows PHASE 2 · OVERDRIVE. Boss death goes
+through the normal `CityNpc.Damage` funnel, so the bar disappears and the boss counts once.
+
+**VERIFIED** (Unity 6000.6.0f1, batch Play Mode, fresh isolated save, exit code checked):
+`RunProgressionVerification.Run` (new, `Verification/RunProgression/results.txt`) **695 PASS / 0 FAIL, exit 0**. Measured, not
+claimed: 52 cards over 8 primaries + 5 secondaries; curve 120/144/173/207/249/299/358/430/516/619 for levels 1-10; shipping-data
+model reaches level 5 at round 5 (154 regular + 300 boss XP), 10 at round 10, 16 at round 20 and 20 at round 30. A saved level-11
+account with Fire tier 2 gets 10.00 base damage in a run vs 14.00 in Free Play (tier ignored only in the run). Rusher 10 and Brute
+34 XP through real `CityNpc.Damage`; civilian/sourceless/duplicate deaths pay 0. Level-up pauses (timeScale 0, `MenuOpen`) and
+offers 3 eligible cards; picking SHATTERING COLD raised the real Ice stat 10.00 -> 11.40; 6000 XP raised 12 levels and queued
+12 picks, all resolved. A real Pulsebreaker body gave the bar 1.000 -> 0.281 authoritative fraction, paid exactly 300 XP, one
+Epic-only milestone pick, then cleaned up and hid the bar; activating the modal's real UI Toolkit button applied the clicked
+card (ice-freeze 1 -> 2), proving the mouse path, not just `RunProgress.Choose`. Finish closes the run; a second run is level 1 with no stacks; Free Play
+has no run/director and still pays persistent XP. All three heroes start at level 1 (VECTOR 100 / TITAN 140 / NOVA 75 max health,
+one multiplier) and Normal/Hard/Extreme read 1.00/0.95/0.93 exactly once. HUD update 0.039 ms, 16 popup elements total.
+`PulsebreakerVerification.Run` re-ran **exit 0** (all three attacks, phase shift, round-5 spawn, bar, death cleanup and regressions).
+
+**Pre-existing failure reproduced, not caused here:** `EndlessEventsVerification.Run` without `OP_VERIFY_COMBAT_ROLL` stops at
+`Every enemy's health matches its slot formula` with `40.95 vs 39.00` / `80.72 vs 78.00` - the documented +/-10% spawn health roll
+that this suite's exact-health check ignores (the same stale check STATUS already records). Nothing in this branch touches spawn
+health; run `tools/verify-sequential.py --combat-roll 0.5` when that suite is needed.
+
+**UNVERIFIED:** human feel/pacing (is a pause on every level-up right for this game? are 2 cards enough for a boss milestone?),
+the ten mechanical cards as *felt* gameplay (the suite proves the data reaches `RunMechanics` and picks 2 of them live; each hook was
+read in code, but no per-card damage/chain/spread test exists), a real long Endless playthrough, TV readability of the modal, and a
+separate-process Reload (no save schema changed; the suite proves no run field is written and Free Play still reads the account).
+No merge/push was performed.
+
+### Power expansion x run progression integration - 2026-10-27
+
+The playable branch `feature/run-powers` merges `feature/power-expansion-2` into `feature/run-progression`. It keeps the
+newer two-mode Home cards, guaranteed every-fifth-round Pulsebreaker, current boss bar and the run HUD/level-up flow, while
+adding the ten-primary / six-secondary expansion roster. `strength`, `laser-eyes` and `flight` remain as `Selectable = 0`
+legacy assets so old saves and retired-power records still load; the Home owned-power strip and the results upgrade list now
+filter on `PowerDefinition.Selectable`, and the six current expansion primaries/secondaries are named in the strip as
+`owned-<id>`.
+
+`Run/RunUpgradeDefinition.cs` now ships **74 cards**: the original 52 plus four for each new primary (Aerokinesis, Sonic
+Manipulation, Combat Morphing, Plasma Blades) and three for each new secondary (Grapple Line, Mirage Decoy). The new cards use
+the existing `PowerUser.Stats` path (damage, range, cooldown, duration, extra charge); no new ScriptableObject is written. This
+means every equipped expansion loadout has legal level-up offers instead of an empty or soft-locked picker.
+
+**VERIFIED** (Unity 6000.6.0f1, batch Play Mode, fresh isolated saves, exit status checked):
+- `RunProgressionVerification.Run`: **855 PASS / 0 FAIL**, exit 0 (`Verification/Merged/run/`). It now sees 12 combat powers,
+  7 secondaries and 74 cards, and still covers level-1 resets, kill XP, the three-card modal, a real boss bar/kill and Free Play.
+- `PowerExpansionVerification.Run`: **189 PASS / 0 FAIL**, exit 0; `PowerExpansionVerification.Reload` in a separate process:
+  **9 PASS / 0 FAIL**, exit 0 (`Verification/Merged/final/`).
+- `PowerExpansionVerification.Gameplay`: **577 PASS / 0 FAIL**, exit 0 (`Verification/Merged/gameplay/`), including all three
+  difficulties, the six enemy archetypes, melee shield mitigation, grapple/motion ownership, mirage and the fixed VFX budget.
+- `TwoModesVerification.Run`: **124 PASS / 0 FAIL**, exit 0 (`Verification/Merged/twomodes2/`), including live rounds 5/10/15,
+  the boss bar, round completion and saved-mode identity.
+
+**UNVERIFIED / LIMITS:** the six expansion powers receive stat upgrades from the run catalog, not new star mechanics; their
+run-specific feel and late-run scaling need a human playthrough. The old power-expansion `TwoModeVerification` suite was removed
+because it targets the superseded director API and its coverage now lives in `TwoModesVerification`; no new permanent save fields
+were added. No merge into `latest-game` or push was performed.
 | `7e3fa19` | `VisualPreset` + setup menus: sun shadows, warm sun, trilight ambient, haze-ground procedural sky that hides the skirt walls; globals restored on teardown |
 | `aee76f8` | **`PolishCapture.RunBefore` / `RunAfter`**: one-command 1920×1080 captures of the sprint's views plus one per power, and `perf.csv` (FPS, frame time, draws, batches, SetPass, tris, visible renderers, materials, GC) with the preset forced off / on for that process only |
 | `4183d54` | Ring telegraphs instead of the opaque slam disc (`Renderer` / `Visible` contracts kept) |

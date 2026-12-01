@@ -15,13 +15,24 @@ public sealed class HumanoidVerificationRunner : MonoBehaviour
     HumanoidPresentation P=>W.Hero.GetComponent<HumanoidPresentation>();
     void Log(string text){lines.Add(text);Debug.Log("[HUMANOID VERIFY] "+text);File.WriteAllLines("Verification/Humanoid/results.txt",lines);}
     void Check(bool condition,string text){if(!condition)throw new Exception(text);Log("PASS "+text);}
+    string runtimeFailure;
+    void Awake(){Application.logMessageReceived+=Observe;}
+    void OnDestroy(){Application.logMessageReceived-=Observe;}
+    void Observe(string message,string trace,LogType kind)
+    {
+        // The Editor's own search-index start-up exception (UnityEditor.Search.SearchDatabase via SearchInit.IndexationOnStartup)
+        // is not presentation code (same filter as CameraVerificationRunner). Anything whose stack reaches Assets/Scripts/ stays fatal.
+        if(kind==LogType.Exception&&trace!=null&&trace.Contains("UnityEditor.Search.SearchDatabase")&&!trace.Contains("Assets/Scripts/"))
+        {lines.Add("EDITOR-ONLY (not presentation code): "+message);return;}
+        if(kind==LogType.Exception||message.Contains("PropertyStreamHandle")||message.Contains("because it is not a child Transform"))runtimeFailure=message;
+    }
     IEnumerator Start()
     {
         var stack=new Stack<IEnumerator>();stack.Push(Run());
         while(stack.Count>0)
         {
             bool more=false;object value=null;
-            try{more=stack.Peek().MoveNext();if(more)value=stack.Peek().Current;}catch(Exception e){Log("FAIL "+e);Finished(1);yield break;}
+            try{if(runtimeFailure!=null)throw new Exception("Runtime error: "+runtimeFailure);more=stack.Peek().MoveNext();if(more)value=stack.Peek().Current;}catch(Exception e){Log("FAIL "+e);Finished(1);yield break;}
             if(!more){stack.Pop();continue;}if(value is IEnumerator nested)stack.Push(nested);else yield return value;
         }
         Finished(0);
@@ -41,6 +52,18 @@ public sealed class HumanoidVerificationRunner : MonoBehaviour
             var profile=UnityEngine.Object.FindAnyObjectByType<ModeScreens>().Profile;var chosen=Resources.Load<ForgeCatalog>("ForgeCatalog").Hero(HeroId);
             Check(chosen.Id==HeroId&&profile.SetLoadout(chosen,profile.EquippedA,profile.EquippedB,chosen.Primary,chosen.Secondary),$"Hero under test selected through PlayerProgression.SetLoadout: {chosen.DisplayName}.");
         }
+        // This suite later proves that owned Fire and Ice cannot cast until equipped. Establish
+        // that negative-control loadout through the same pre-session ownership/equip gates.
+        var initialProfile=FindAnyObjectByType<ModeScreens>().Profile;
+        var strength=Resources.Load<PowerDefinition>("Powers/strength");
+        var telekinesis=Resources.Load<PowerDefinition>("Powers/telekinesis");
+        initialProfile.Data.Points=20;
+        if(!initialProfile.Owns(strength))Check(initialProfile.Buy(strength),"Own Strength for the unequipped-cast control.");
+        if(!initialProfile.Owns(telekinesis))Check(initialProfile.Buy(telekinesis),"Own Telekinesis for the unequipped-cast control.");
+        var initialLoadout=initialProfile.Data.Loadout;
+        Check(initialProfile.SetLoadout(initialProfile.SelectedHero,strength,telekinesis,initialProfile.EquippedSecondary,
+            initialLoadout.Primary,initialLoadout.Secondary),
+            "Establish Strength + Telekinesis attacks before testing unequipped Fire and Ice.");
         GameFlow.Instance.Select(Resources.Load<GameModeDefinition>("Modes/hero"));yield return Scene("Prototype");
         var selected=W.Progression.SelectedHero;var model=selected!=null&&selected.CharacterPrefab!=null?selected.CharacterPrefab:P.Tuning.Model;
         Log($"HERO under test: {(selected!=null?selected.DisplayName:"(none)")} = {model.name}");
@@ -52,7 +75,7 @@ public sealed class HumanoidVerificationRunner : MonoBehaviour
         Check(W.Hero.GetComponent<CharacterController>().height==1.8f&&W.Hero.GetComponent<CharacterController>().radius==.38f,"CONTROL: player collider unchanged: height=1.800m radius=.380m; NPC capsule=1.800m/.350m.");
         Check(W.Hero.GetComponentsInChildren<Collider>().Length==1,$"Reference skinned vertices height={P.ReferenceMeshHeight:F4}m, visual scale={P.ModelScale:F4}, fitted height={P.ReferenceMeshHeight*P.ModelScale:F4}m; exactly one authoritative player collider.");
         Check(W.Npcs.All(n=>n.GetComponent<HumanoidPresentation>().Animator.runtimeAnimatorController==P.Animator.runtimeAnimatorController),$"SAME controller asset on player and all {W.Npcs.Count} civilians/cops/criminals.");
-        yield return Locomotion();yield return Punch();yield return Damage();yield return Flight();yield return Panic();yield return Landing();yield return Casting();yield return Benchmark();yield return EquippedCasting();
+        yield return Locomotion();yield return Taunt();yield return Punch();yield return Damage();yield return Flight();yield return Panic();yield return Landing();yield return Casting();yield return Benchmark();yield return EquippedCasting();yield return RiggingControls();
         W.Hero.enabled=false;GameFlow.Instance.Home();yield return Scene("Home");
         GameFlow.Instance.Select(Resources.Load<GameModeDefinition>("Modes/villain"));yield return Scene("Prototype");W.Hero.enabled=false;
         Check(P.Animator.runtimeAnimatorController==Resources.Load<HumanoidAnimationTuning>("HumanoidAnimationTuning").Controller&&Camera.main!=null,"Villain mode spawns same humanoid/controller and renders.");
@@ -83,7 +106,7 @@ public sealed class HumanoidVerificationRunner : MonoBehaviour
         yield return new WaitForSeconds(W.Tuning.Movement.RespawnDelay+.2f);
         Check(!W.PlayerDead&&P.State!="Death","Actual respawn releases death presentation.");
         int hits=P.HitCount;W.DamagePlayer(1);yield return null;
-        Check(P.HitCount==hits+1&&P.Animator.GetCurrentAnimatorStateInfo(0).IsName("Hit"),"Post-respawn damage CONTROL plays Hit; canceled punch leaves no stale deferred animation.");
+        Check(P.HitCount==hits+1&&P.Animator.GetCurrentAnimatorStateInfo(0).IsName("Head Hit"),"Post-respawn damage CONTROL plays the short Head Hit; canceled punch leaves no stale deferred animation.");
         GameFlow.Instance.Home();yield return Scene("Home");
     }
     IEnumerator Locomotion()
@@ -103,6 +126,15 @@ public sealed class HumanoidVerificationRunner : MonoBehaviour
         Check(P.Animator.GetCurrentAnimatorStateInfo(0).IsName("Back"),"Negative actual local velocity selects Standing Run Back.");
         P.VerificationState=new HeroPresentationState(Vector3.zero,true,false);yield return new WaitForSeconds(.3f);
     }
+    IEnumerator Taunt()
+    {
+        P.VerificationState=new HeroPresentationState(Vector3.zero,true,false);
+        P.VerificationPretendIdle(P.Tuning.TauntIdleDelay+.2f);yield return null;
+        Check(P.State=="Taunt","Long idle dispatches low-priority Taunt only on the hero.");
+        P.VerificationState=new HeroPresentationState(Vector3.forward*3,true,false);yield return null;
+        Check(P.State!="Taunt","Movement immediately cancels the idle Taunt without delaying locomotion.");
+        P.VerificationState=new HeroPresentationState(Vector3.zero,true,false);yield return null;
+    }
     IEnumerator Punch()
     {
         Move(W.City.Spawn+Vector3.up*15);var target=GameObject.CreatePrimitive(PrimitiveType.Cube);target.name="Humanoid punch control";target.transform.position=W.Hero.transform.position+Vector3.up+Vector3.forward*2.2f;
@@ -118,18 +150,27 @@ public sealed class HumanoidVerificationRunner : MonoBehaviour
         yield return new WaitForSeconds(.2f);Check(rb.linearVelocity.magnitude>1&&Vector3.Distance(start,rb.position)>.1f,$"Real force={W.Hero.LastForce} N·s, mass={rb.mass}kg, velocity={rb.linearVelocity.magnitude:F3}m/s, displacement={Vector3.Distance(start,rb.position):F3}m.");
         W.Hero.DebugSetResources(6,0);Check(!W.Hero.TryPunch(),"Zero-charge CONTROL refuses punch.");yield return new WaitForSeconds(.2f);Check(fired==1,"Rejected punches emit no extra impact.");
         W.Hero.DebugSimulateGround(1.25f);Check(W.Hero.Charges==1,"Original 1.25s charge recharge retained.");
-        W.Hero.DebugSetResources(6,3);W.Hero.DebugSimulateFlight(2);Log($"FLIGHT fuel 6 -> {W.Hero.FlightFuel:F3}");W.Hero.DebugSimulateFlight(4);Check(W.Hero.FlightFuel==0,"Fuel drains 4 -> 0; empty-flight control blocks.");W.Hero.DebugSimulateGround(1);Check(Mathf.Approximately(W.Hero.FlightFuel,2.5f),"Grounded fuel recharge 0 -> 2.500 in 1s.");Destroy(target);
+        W.Hero.DebugSetResources(6,3);
+        Check(!W.Powers.IsEquipped(W.Powers.Flight.Definition),"Current Humanoid session has no equipped Flight secondary.");
+        W.Hero.DebugSimulateFlight(6);
+        Check(Mathf.Approximately(W.Hero.FlightFuel,6f),"Unequipped Flight CONTROL cannot spend fuel through the real consumption gate.");
+        W.Hero.DebugSetResources(0,3);W.Hero.DebugSimulateGround(1);
+        Check(Mathf.Approximately(W.Hero.FlightFuel,W.Powers.Flight.Definition.GroundRecharge),"Grounded fuel recharge still follows the Flight definition.");
+        Destroy(target);
     }
     IEnumerator Damage()
     {
         var a=W.Npcs.First(n=>n.Role==NpcRole.Civilian&&!n.Dead);var b=W.Npcs.Last(n=>n.Role==NpcRole.Civilian&&!n.Dead);
         var ap=a.GetComponent<HumanoidPresentation>();var bp=b.GetComponent<HumanoidPresentation>();int before=ap.HitCount;
-        a.Agent.Warp(W.City.Spawn);a.Freeze(5);
-        a.Damage(1,null);yield return null;Check(ap.HitCount==before+1&&ap.Animator.GetCurrentAnimatorStateInfo(0).IsName("Hit"),"Real NPC damage triggers Hit Reaction.");
-        Check(bp.HitCount==0&&bp.DeathCount==0&&!bp.Animator.GetCurrentAnimatorStateInfo(0).IsName("Hit"),"Undamaged NPC CONTROL plays neither hit nor death.");
+        a.Agent.Warp(W.City.Spawn);a.Freeze(5,ice:false);
+        a.Damage(1,null);yield return null;Check(ap.HitCount==before+1&&ap.Animator.GetCurrentAnimatorStateInfo(0).IsName("Head Hit"),"Real light NPC damage triggers Head Hit reaction.");
+        Check(bp.HitCount==0&&bp.DeathCount==0&&!bp.Animator.GetCurrentAnimatorStateInfo(0).IsName("Head Hit"),"Undamaged NPC CONTROL plays neither hit nor death.");
+        a.Damage(1,null,true,1500f);yield return null;Check(ap.Animator.GetCurrentAnimatorStateInfo(0).IsName("Shoved Spin"),"Strong actual impulse selects Shoved Spin without changing damage rules.");
+        a.Alarm(a.transform.position+Vector3.back*3);yield return null;
+        Check(ap.State=="Shoved Spin"&&ap.Animator.GetCurrentAnimatorStateInfo(0).IsName("Shoved Spin"),"Panic onset CONTROL does not steal a live strong-hit reaction.");
         a.Damage(10000,null);yield return null;Check(ap.DeathCount==1&&ap.Animator.GetCurrentAnimatorStateInfo(0).IsName("Death")&&!a.Agent.enabled,"Lethal damage triggers Death, disables navigation/collision; no root 90-degree flip.");
         yield return new WaitForSeconds(.5f);Capture("death",a.transform.position);
-        int playerHits=P.HitCount;W.DamagePlayer(1);yield return null;Check(P.HitCount==playerHits+1&&P.Animator.GetCurrentAnimatorStateInfo(0).IsName("Hit"),"Real player damage triggers Hit Reaction.");yield return new WaitForSeconds(1);
+        int playerHits=P.HitCount;W.DamagePlayer(1);yield return null;Check(P.HitCount==playerHits+1&&P.Animator.GetCurrentAnimatorStateInfo(0).IsName("Head Hit"),"Real player damage triggers brief Head Hit reaction.");yield return new WaitForSeconds(1);
     }
     IEnumerator Flight()
     {
@@ -144,7 +185,8 @@ public sealed class HumanoidVerificationRunner : MonoBehaviour
         for(int i=0;i<60;i++){yield return null;maxStep=Mathf.Max(maxStep,Quaternion.Angle(prior,P.PoseRoot.localRotation));prior=P.PoseRoot.localRotation;if(i==4||i==12||i==59)Log($"FLIGHT transition frame {i}: blend={P.ForwardFlight:F3}, pitch={P.PoseRoot.localEulerAngles.x:F2}");}
         Vector3 forwardHand=P.PoseRoot.InverseTransformPoint(P.Animator.GetBoneTransform(HumanBodyBones.LeftHand).position);
         Check(Quaternion.Angle(hover,P.PoseRoot.localRotation)>60&&forwardHand.y>hoverHand.y+.5f,$"Hover vs forward distinct: body difference={Quaternion.Angle(hover,P.PoseRoot.localRotation):F2}deg, hand height {hoverHand.y:F3}->{forwardHand.y:F3}m; maximum rendered-frame pitch change={maxStep:F2}deg.");
-        Check(maxStep<20,"Uncaptured live transition CONTROL stays below 20 degrees per rendered frame.");Capture("forward-flight",P.transform.position);
+        Check(maxStep<20,"Uncaptured live transition CONTROL stays below 20 degrees per rendered frame.");
+        Check(P.Rigging.LookWeight<.01f,"Flight CONTROL gives the original flight head overlay full ownership after the gaze fade.");Capture("forward-flight",P.transform.position);
         P.VerificationState=new HeroPresentationState(Vector3.zero,true,false);yield return new WaitForSeconds(1);
         Check(P.FlightWeight<.01f&&Quaternion.Angle(P.PoseRoot.localRotation,Quaternion.identity)<2,"Landing transition releases flight bones/root smoothly.");
     }
@@ -152,23 +194,32 @@ public sealed class HumanoidVerificationRunner : MonoBehaviour
     {
         var npc=CityNpc.Spawn(W,W.City.Spawn,NpcRole.Civilian);var p=npc.GetComponent<HumanoidPresentation>();
         p.VerificationState=new HeroPresentationState(Vector3.forward*5,true,false);yield return new WaitForSeconds(.5f);Check(!npc.Fleeing&&p.State=="Locomotion","Normal-jog CONTROL is not alarmed and has no panic overlay.");Capture("normal-jog",npc.transform.position);
-        npc.Alarm(npc.transform.position+Vector3.back*3);float min=999,max=-999;float yawMin=999,yawMax=-999;
+        Vector3 origin=npc.transform.position;
+        npc.Alarm(npc.transform.position+Vector3.back*3);p.VerificationState=null;yield return null;
+        Check(npc.Fleeing&&p.State!="Terrified"&&p.State!="Panic"&&p.Tuning.Terrified==null,
+            "Civilian alarm retains flee AI without a Terrified clip or panic presentation state.");
+        Vector3 fleeTarget=npc.Agent.destination;float maxSpeed=0;bool ordinary=true;
         for(int i=0;i<90;i++)
         {
-            yield return null;var hand=p.PoseRoot.InverseTransformPoint(p.Animator.GetBoneTransform(HumanBodyBones.LeftHand).position);min=Mathf.Min(min,hand.y);max=Mathf.Max(max,hand.y);
-            float yaw=Mathf.DeltaAngle(0,p.Animator.GetBoneTransform(HumanBodyBones.Head).localEulerAngles.y);yawMin=Mathf.Min(yawMin,yaw);yawMax=Mathf.Max(yawMax,yaw);
+            yield return null;maxSpeed=Mathf.Max(maxSpeed,npc.Agent.velocity.magnitude);
+            ordinary&=p.State!="Terrified"&&p.State!="Panic"&&p.PanicWeight==0&&Mathf.Abs(p.Animator.GetFloat("GaitRate")-1)<.001f;
             if(i==20||i==60)Capture("panic-"+i,npc.transform.position);
         }
-        Check(p.State=="Panic"&&p.PanicWeight>.9f&&p.Animator.GetFloat("GaitRate")>1,$"Live fleeing civilian: Standing Run Forward at {p.Animator.GetFloat("GaitRate"):F2}x, lean={p.PoseRoot.localEulerAngles.x:F2}deg, raised/flailing hand Y={min:F2}..{max:F2}m; head yaw={yawMin:F1}..{yawMax:F1}deg.");
-        var straight=npc.transform.position+Vector3.forward*10;Log($"PANIC path deviation sample={Vector3.Distance(straight,npc.PanicDestination(straight)):F3}m, configured amplitude={p.Tuning.PanicPathDeviation:F2}m; NavMesh sampling remains authoritative.");p.VerificationState=null;
+        Check(ordinary,"Every fleeing frame used ordinary locomotion without a procedural scared overlay.");
+        Check(npc.Fleeing&&maxSpeed>.1f&&Vector3.Distance(origin,npc.transform.position)>.1f,
+            $"Live fleeing civilian moved {Vector3.Distance(origin,npc.transform.position):F2}m at peak {maxSpeed:F2}m/s using normal gait.");
+        Check(Vector3.Distance(origin,fleeTarget)>1f&&npc.Agent.hasPath,
+            $"Flee destination/path retained: destination={fleeTarget}, current={npc.Agent.destination}.");
     }
     IEnumerator Landing()
     {
         P.VerificationState=null;Move(W.City.Spawn+Vector3.up*5);int landings=0;float impact=0;W.Hero.Landed+=v=>{landings++;impact=v;};W.Hero.enabled=true;
-        float min=1;bool clip=false;float until=Time.time+3;
-        while(Time.time<until){yield return null;min=Mathf.Min(min,P.PoseRoot.parent.localScale.y);clip|=P.State=="Land";}
+        float min=1;bool clip=false,fall=false;float until=Time.time+3;
+        while(Time.time<until){yield return null;min=Mathf.Min(min,P.PoseRoot.parent.localScale.y);clip|=P.State=="Land";fall|=P.State=="Fall";}
+        Check(fall,"Meaningful downward airborne velocity selects the trimmed Falling loop before landing.");
         Check(landings==1&&clip&&min<.95f,$"Actual controller fall: {landings} impact at {impact:F3}m/s; Land clip played with single existing squash minY={min:F3}, recovered={P.PoseRoot.parent.localScale.y:F3}; collider={W.Hero.GetComponent<CharacterController>().height:F3}m.");
-        Check(W.Hero.TryJump(),"Existing grounded jump accepted.");yield return null;Check(P.State=="Jump","Jump presentation comes from real movement event.");W.Hero.enabled=false;P.VerificationState=new HeroPresentationState(Vector3.zero,true,false);yield return new WaitForSeconds(1);
+        Check(!W.Hero.TryJump(),"CONTROL menu-open grounded jump refused.");W.MenuOpen=false;
+        Check(W.Hero.TryJump(),"Existing grounded jump accepted.");yield return null;Check(P.State=="Jump","Jump presentation comes from real movement event.");W.Hero.enabled=false;W.MenuOpen=true;P.VerificationState=new HeroPresentationState(Vector3.zero,true,false);yield return new WaitForSeconds(1);
     }
     PowerDefinition fireDefinition,iceDefinition;
     IEnumerator Casting()
@@ -203,6 +254,43 @@ public sealed class HumanoidVerificationRunner : MonoBehaviour
         Move(W.City.Spawn+Vector3.up*15);W.Powers.Select(fire);Check(W.Powers.Use(fire),"Real Fire Blast activation succeeds.");yield return null;Check(P.State=="Cast","Successful Fire Blast triggers Casting Spell.");
         var target=GameObject.CreatePrimitive(PrimitiveType.Cube);W.Powers.Select(ice);target.transform.position=W.Powers.AimOrigin+W.Powers.AimDirection*3;target.AddComponent<Rigidbody>().useGravity=false;Physics.SyncTransforms();
         Check(W.Powers.Use(ice),"Real Ice activation succeeds.");yield return null;Check(P.State=="Cast"&&target.GetComponent<FrozenBody>()!=null,"Successful Ice triggers same Casting Spell and freezes actual body.");Destroy(target);
+    }
+    IEnumerator RiggingControls()
+    {
+        GameFlow.Instance.Home();yield return Scene("Home");
+        var profile=FindAnyObjectByType<ModeScreens>().Profile;
+        var tk=Resources.Load<PowerDefinition>("Powers/telekinesis");
+        if(!profile.Owns(tk))Check(profile.Buy(tk),"Unlock telekinesis through earned points for the rig test.");
+        Check(profile.SetLoadout(profile.SelectedHero,tk,fireDefinition,profile.Data.Loadout.Primary,profile.Data.Loadout.Secondary),"Equip telekinesis through progression for the rig test.");
+        GameFlow.Instance.Select(Resources.Load<GameModeDefinition>("Modes/hero"));yield return Scene("Prototype");W.Hero.enabled=false;W.MenuOpen=true;
+        Move(W.City.Spawn+Vector3.up*15);
+        var rig=P.Rigging;Check(rig!=null&&rig.Builder.graph.IsValid()&&!P.Animator.applyRootMotion,"Animation Rigging graph is live on the visual Animator; root motion stays off.");
+        var power=W.Powers.Powers.First(x=>x.Definition==tk);Check(W.Powers.Select(power),"Select equipped telekinesis.");
+        var box=GameObject.CreatePrimitive(PrimitiveType.Cube);box.GetComponent<Renderer>().sharedMaterial=CityMaterials.Get(CityColor.Wood);
+        box.transform.position=W.Powers.AimOrigin+W.Powers.AimDirection*3;var body=box.AddComponent<Rigidbody>();body.useGravity=false;body.mass=45;Physics.SyncTransforms();
+        Check(W.Powers.Use(power)&&W.Powers.HeldBody==body,"Actual telekinesis cast acquires the real movable prop.");
+        var root=W.Hero.transform.position;yield return new WaitForSeconds(.8f);
+        var chest=P.Animator.GetBoneTransform(HumanBodyBones.Spine);
+        var lh=P.Animator.GetBoneTransform(HumanBodyBones.LeftHand);var rh=P.Animator.GetBoneTransform(HumanBodyBones.RightHand);
+        var toward=(body.worldCenterOfMass-chest.position).normalized;
+        float left=Vector3.Dot((lh.position-chest.position).normalized,toward),right=Vector3.Dot((rh.position-chest.position).normalized,toward);
+        Log($"RIG held arms: left alignment={left:F3}, right={right:F3}, weight={rig.HoldWeight:F3}, root drift={Vector3.Distance(root,W.Hero.transform.position):F5}m.");
+        Check(rig.HoldWeight>.5f&&left>.45f&&right>.45f&&Vector3.Distance(root,W.Hero.transform.position)<.001f,"Both hands aim toward the held prop through real IK without moving the physics root.");Capture("telekinesis-rig",root);
+        var camera=Camera.main.GetComponent<ThirdPersonCamera>();W.MenuOpen=false;Check(camera.ToggleView(),"Rigged hero can enter first person.");yield return new WaitForSeconds(.4f);
+        Check(camera.FirstPerson&&rig.LookWeight<.01f&&rig.HoldWeight>.5f,"First-person CONTROL removes gaze while preserving the hidden Animator and hold pose.");camera.ToggleView();W.MenuOpen=true;
+        W.Powers.Release(false);yield return new WaitForSeconds(.8f);Check(rig.HoldWeight<.01f,"Release fades arm rig back to Animator ownership.");
+        var civilian=W.Npcs.First(x=>x.Role==NpcRole.Civilian&&!x.Dead&&!x.Fleeing);
+        var npcPose=civilian.GetComponent<HumanoidPresentation>();var npcRig=npcPose.Rigging;
+        civilian.enabled=false;civilian.Agent.isStopped=true;
+        Move(civilian.transform.position+civilian.transform.forward*6);
+        yield return new WaitForSeconds(.8f);
+        Check(npcRig.LookWeight>.1f,"Nearby civilian awareness turns toward the hero within the restrained forward cone.");
+        NpcLod.Current.Force(civilian,true);Check(!npcRig.Builder.enabled,"Far-tier CONTROL disables the rig graph and retains cheap Animator stepping.");
+        NpcLod.Current.Force(civilian,false);yield return null;Check(npcRig.Builder.enabled&&npcRig.Builder.graph.IsValid(),"Near promotion rebuilds the awareness rig.");
+        civilian.Agent.isStopped=false;civilian.enabled=true;
+        P.Damage(false);yield return null;yield return null;Check(rig.LookWeight==0&&rig.HoldWeight==0,"Hit clip CONTROL has zero rig weights.");
+        yield return new WaitForSeconds(.6f);W.DamagePlayer(W.Health);yield return null;yield return null;
+        Check(P.IsDead&&rig.LookWeight==0&&rig.HoldWeight==0,"Death CONTROL clears both rig weights.");Destroy(box);
     }
     IEnumerator Benchmark()
     {

@@ -14,15 +14,17 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::PowerDefinition
   Id: telekinesis
   DisplayName: Telekinesis
+  Role: 0
+  Selectable: 1
   Description: Aim at a prop and click to grab. Click again to hurl; hold expires safely.
   Effect: {fileID: 11400000, guid: f3acf6dd5ac0a4a57b3d56e5b1d797b6, type: 2}
   InitiallyUnlocked: 1
   UnlockCost: 1
   Charges: 2
   Cooldown: 0.6
-  ChargeRecharge: 1.5
+  ChargeRecharge: 3
   ResourceCost: 10
-  Damage: 35
+  Damage: 42
   Force: 1800
   Radius: 3
   Range: 20
@@ -38,9 +40,18 @@ MonoBehaviour:
   HoldDamping: 10
   HoldMaxMass: 500
   Color: {r: 1, g: 0.25, b: 0.03, a: 1}
-  PaletteColor: 16
+  PaletteColor: 15
   CastingPresentation: 0
+  Light:
+    Enabled: 0
+    Color: 16
+    Intensity: 3
+    Range: 8
+    Seconds: 0.3
+    Travel: 0.5
   MenuIcon: 4
+  Activation: 0
+  DrainPerSecond: 0
   Upgrades:
   - Name: Upgrade
     PointCost: 1

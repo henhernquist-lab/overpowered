@@ -35,6 +35,7 @@ public sealed class GameFlow : MonoBehaviour
     void SceneReady(Scene scene,LoadSceneMode mode)
     {
         Loading=false; Time.timeScale=1f;
+        if(scene.name==CombatLab.SceneName) { CombatLab.Build(); return; }
         if(scene.name==CityScene)
         {
             if(ActiveMode==null&&!VerificationSandbox) { Home(); return; }
@@ -42,7 +43,9 @@ public sealed class GameFlow : MonoBehaviour
         }
         Cursor.lockState=CursorLockMode.None; Cursor.visible=true;
         GameCamera.Ensure(scene,false);
-        new GameObject("Menu").AddComponent<ModeScreens>();
+        var menu=new GameObject("Menu").AddComponent<ModeScreens>();
+        if(scene.name==HomeScene&&(!Application.isBatchMode||FirstLaunchIntro.AllowBatchVerification))
+            menu.gameObject.AddComponent<FirstLaunchIntro>().Initialize(menu);
     }
     public bool Select(GameModeDefinition definition)
     {
@@ -51,6 +54,12 @@ public sealed class GameFlow : MonoBehaviour
         bool spawnsEncounters=definition.InitialEncounters>0||definition.MaximumEncounters>0;
         if(spawnsEncounters&&(definition.Rules==null||definition.Encounters==null||definition.Encounters.Length==0)) return false;
         ActiveMode=definition; Result=null; Load(CityScene); return true;
+    }
+    /// Developer combat-practice route, retained for the Editor tooling; not a third Home gameplay choice.
+    public bool OpenCombatLab()
+    {
+        if(Loading) return false;
+        ActiveMode=null; Result=null; Load(CombatLab.SceneName); return true;
     }
     public void Results(SessionResult result,bool home=false) { if(Loading) return; Result=result; if(home) ActiveMode=null; Load(home?HomeScene:ResultsScene); }
     public void Home() { if(Loading) return; ActiveMode=null; Load(HomeScene); }

@@ -21,11 +21,18 @@ public enum PlayerSide { Hero, Villain }
     public string LastModeId;
     public List<ModeRecord> ModeRecords = new List<ModeRecord>();
     public HeroLoadout Loadout;
+    public List<HeroAppearanceSave> HeroAppearances = new List<HeroAppearanceSave>();
     /// First-time control prompts the player has already acted on (HUD). Saves written before this field existed load with an empty list.
     public List<string> SeenHints = new List<string>();
     public bool FirstPerson;
+    public string DifficultyId = "normal";
+    /// Additive Version 1 field: older saves deserialize as false and play the first-launch intro once.
+    public bool IntroSeen;
     public List<PowerUsage> PowerStats = new List<PowerUsage>();
     public List<ChallengeProgress> Challenges = new List<ChallengeProgress>();
+    /// Per-course rooftop parkour records (best completion time, completion count, first-completion reward claimed).
+    /// Additive Version 1 field: older saves deserialize with an empty list.
+    public List<ParkourCourseRecord> ParkourCourses = new List<ParkourCourseRecord>();
 }
 /// One XP grant as the player received it: the amount actually added, where it happened (if anywhere) and why.
 public readonly struct XpGrant
@@ -77,33 +84,124 @@ public sealed class PlayerProgression : MonoBehaviour
         SavePath = path ?? Path.Combine(Application.persistentDataPath, settings.SaveFilename);
         Load();
     }
+    /// Practice uses a deep copy and no save path. Reading a snapshot never repairs or writes the source file.
+    public void InitializeTransient(ProgressionSettings settings, PowerDefinition[] powers, ProgressSave snapshot = null, string snapshotPath = null)
+    {
+        config = settings; definitions = powers; SavePath = null;
+        var loaded = snapshot ?? Read(snapshotPath, out _);
+        Data = Repair(loaded != null ? JsonUtility.FromJson<ProgressSave>(JsonUtility.ToJson(loaded)) : new ProgressSave());
+        NormalizeLoadedData();
+    }
     /// Called for every power every frame (PowerUser.Stats): a plain loop, no per-call closure.
     public int Tier(PowerDefinition definition) { var powers = Data.Powers; string id = definition.Id; for (int i = 0; i < powers.Count; i++) if (powers[i].Id == id) return powers[i].Tier; return -1; }
     public bool Owns(PowerDefinition definition) => Tier(definition) >= 0;
+    public DifficultyDefinition SelectedDifficulty => DifficultyDefinition.Resolve(Data.DifficultyId);
+    public bool SetDifficulty(string id)
+    {
+        var definition=DifficultyDefinition.Find(id);if(definition==null)return false;
+        Data.DifficultyId=definition.Id;Save();Changed?.Invoke();return true;
+    }
     public void SetFirstPerson(bool enabled) { Data.FirstPerson = enabled; Save(); }
+    public void MarkIntroSeen() { if(Data.IntroSeen)return;Data.IntroSeen=true;Save();Changed?.Invoke(); }
     public HeroDefinition SelectedHero => Resources.Load<ForgeCatalog>("ForgeCatalog")?.Hero(Data.Loadout?.HeroId);
     public PowerDefinition EquippedA => Array.Find(definitions,p=>p.Id==Data.Loadout?.PowerA);
     public PowerDefinition EquippedB => Array.Find(definitions,p=>p.Id==Data.Loadout?.PowerB);
+    public PowerDefinition EquippedSecondary => Array.Find(definitions,p=>p.Id==Data.Loadout?.SecondaryPower);
     public bool SetLoadout(HeroDefinition hero,PowerDefinition a,PowerDefinition b,CityColor primary,CityColor secondary)
+        => SetLoadout(hero,a,b,EquippedSecondary,primary,secondary);
+    public bool SetLoadout(HeroDefinition hero,PowerDefinition a,PowerDefinition b,PowerDefinition utility,CityColor primary,CityColor secondary)
     {
         var forge=Resources.Load<ForgeCatalog>("ForgeCatalog");
-        if(forge==null||Array.IndexOf(forge.Heroes,hero)<0||a==b||!forge.Allowed(hero,a)||!forge.Allowed(hero,b)||!Owns(a)||!Owns(b))return false;
+        if(forge==null||Array.IndexOf(forge.Heroes,hero)<0||a==b||!forge.AllowedCombat(hero,a)||!forge.AllowedCombat(hero,b)||
+            !forge.AllowedSecondary(hero,utility)||!Owns(a)||!Owns(b)||!Owns(utility))return false;
         // Loadouts are chosen before play; changing a live loadout would reset ongoing resource/ability state.
         if(WorldSession.Instance!=null&&WorldSession.Instance.Progression==this)return false;
-        Data.Loadout=new HeroLoadout{HeroId=hero.Id,PowerA=a.Id,PowerB=b.Id,Primary=forge.ColorOrDefault(primary,hero.Primary),Secondary=forge.ColorOrDefault(secondary,hero.Secondary)};
+        Data.Loadout=new HeroLoadout{SignatureId=Data.Loadout?.SignatureId,UnresolvedSignatureId=Data.Loadout?.UnresolvedSignatureId,HeroId=hero.Id,PowerA=a.Id,PowerB=b.Id,SecondaryPower=utility.Id,
+            Primary=forge.ColorOrDefault(primary,hero.Primary),Secondary=forge.ColorOrDefault(secondary,hero.Secondary)};
+        var appearance=Data.HeroAppearances?.Find(x=>x!=null&&x.HeroId==hero.Id);
+        if(appearance!=null){appearance.Primary=Data.Loadout.Primary;appearance.Secondary=Data.Loadout.Secondary;}
+        ValidateSignature();Save();Changed?.Invoke();return true;
+    }
+    /// Returns a detached selection. Unknown IDs survive load/save; only rendering resolves fallbacks.
+    public HeroAppearanceSave Appearance(HeroDefinition hero)
+    {
+        var saved=Data.HeroAppearances?.Find(x=>x!=null&&x.HeroId==hero.Id);
+        if(saved!=null)return saved.Copy();
+        var catalog=Resources.Load<CosmeticCatalog>("CosmeticCatalog");
+        return catalog!=null?catalog.Legacy(hero,Data.Loadout):new HeroAppearanceSave{HeroId=hero.Id,Primary=Data.Loadout?.HeroId==hero.Id?Data.Loadout.Primary:hero.Primary,Secondary=Data.Loadout?.HeroId==hero.Id?Data.Loadout.Secondary:hero.Secondary,Accent=hero.Suit.Trim};
+    }
+    public bool SetAppearance(HeroAppearanceSave value)
+    {
+        var forge=Resources.Load<ForgeCatalog>("ForgeCatalog");
+        if(value==null||value.Version!=1||forge==null||!Array.Exists(forge.Heroes,h=>h!=null&&h.Id==value.HeroId))return false;
+        if(WorldSession.Instance!=null&&WorldSession.Instance.Progression==this)return false;
+        // This API persists selection, including unresolved IDs imported from a newer catalog. UI selection gates actual options.
+        var copy=value.Copy();var hero=forge.Hero(copy.HeroId);
+        copy.Primary=forge.ColorOrDefault(copy.Primary,hero.Primary);copy.Secondary=forge.ColorOrDefault(copy.Secondary,hero.Secondary);copy.Accent=forge.ColorOrDefault(copy.Accent,hero.Suit.Trim);
+        if(Data.HeroAppearances==null)Data.HeroAppearances=new List<HeroAppearanceSave>();
+        int index=Data.HeroAppearances.FindIndex(x=>x!=null&&x.HeroId==copy.HeroId);
+        if(index<0)Data.HeroAppearances.Add(copy);else Data.HeroAppearances[index]=copy;
+        if(Data.Loadout!=null&&Data.Loadout.HeroId==copy.HeroId){Data.Loadout.Primary=copy.Primary;Data.Loadout.Secondary=copy.Secondary;}
         Save();Changed?.Invoke();return true;
+    }
+    public PowerSynergyDefinition EquippedSignature=>Resources.Load<SignatureCatalog>("SignatureCatalog")?.Resolve(Data.Loadout?.SignatureId,EquippedA,EquippedB);
+    public bool SetSignature(string id)
+    {
+        var registry=Resources.Load<SignatureCatalog>("SignatureCatalog");
+        if(registry==null||!registry.Enabled||!Owns(EquippedA)||!Owns(EquippedB)||registry.Resolve(id,EquippedA,EquippedB)==null)return false;
+        if(WorldSession.Instance!=null&&WorldSession.Instance.Progression==this)return false;
+        Data.Loadout.SignatureId=id;Save();Changed?.Invoke();return true;
+    }
+    void ValidateSignature()
+    {
+        var registry=Resources.Load<SignatureCatalog>("SignatureCatalog");
+        if(registry==null||Data.Loadout==null)return;
+        var selected=registry.Resolve(Data.Loadout.SignatureId,EquippedA,EquippedB);
+        if(selected!=null)return;
+        if(!string.IsNullOrEmpty(Data.Loadout.SignatureId))Data.Loadout.UnresolvedSignatureId=Data.Loadout.SignatureId;
+        var restored=registry.Resolve(Data.Loadout.UnresolvedSignatureId,EquippedA,EquippedB);
+        Data.Loadout.SignatureId=(restored??registry.First(EquippedA,EquippedB))?.Id;
+    }
+    // Additive stable-ID migration. Legacy ownership and usage records remain intact.
+    bool MigratePowerExpansion()
+    {
+        var registry=Resources.Load<SignatureCatalog>("SignatureCatalog");
+        if(registry==null||registry.ExpectedPrimaries!=10||!registry.Complete)return false;
+        bool changed=false;
+        string PrimaryAlias(string id)=>id=="strength"?"combat-morphing":id=="laser-eyes"?"plasma-blades":id;
+        string SignatureAlias(string id)=>id=="seismic-slam"?"apex-mutation":id=="prism-barrage"?"blade-cyclone":id;
+        foreach(var legacy in new[]{"strength","laser-eyes"})
+        {
+            var old=Data.Powers.Find(p=>p.Id==legacy);if(old==null)continue;
+            string id=PrimaryAlias(legacy);var replacement=Data.Powers.Find(p=>p.Id==id);
+            if(replacement==null){Data.Powers.Add(new PowerOwnership{Id=id,Tier=old.Tier});changed=true;}
+            else if(replacement.Tier<old.Tier){replacement.Tier=old.Tier;changed=true;}
+        }
+        var loadout=Data.Loadout;if(loadout==null)return changed;
+        string a=PrimaryAlias(loadout.PowerA),b=PrimaryAlias(loadout.PowerB),sig=SignatureAlias(loadout.SignatureId),unresolved=SignatureAlias(loadout.UnresolvedSignatureId);
+        changed|=a!=loadout.PowerA||b!=loadout.PowerB||sig!=loadout.SignatureId||unresolved!=loadout.UnresolvedSignatureId;
+        loadout.PowerA=a;loadout.PowerB=b;loadout.SignatureId=sig;loadout.UnresolvedSignatureId=unresolved;
+        if(changed)Repairs.Add("Power Expansion 2 stable aliases migrated; legacy records preserved");return changed;
     }
     void ValidateLoadout()
     {
         var forge=Resources.Load<ForgeCatalog>("ForgeCatalog");if(forge==null||forge.Heroes.Length==0)return;
         var hero=forge.Hero(Data.Loadout?.HeroId);
-        var available=Array.FindAll(hero.AvailablePowers,p=>p!=null&&Owns(p));
-        if(available.Length<2)return;
-        var a=Array.Find(available,p=>p.Id==Data.Loadout?.PowerA)??(Owns(hero.DefaultA)?hero.DefaultA:available[0]);
-        var b=Array.Find(available,p=>p.Id==Data.Loadout?.PowerB&&p!=a)??Array.Find(available,p=>p==hero.DefaultB&&p!=a)??Array.Find(available,p=>p!=a);
-        Data.Loadout=new HeroLoadout{HeroId=hero.Id,PowerA=a.Id,PowerB=b.Id,
+        var available=Array.FindAll(hero.AvailablePowers,p=>p!=null&&p.Selectable&&Owns(p));
+        var combat=Array.FindAll(available,p=>p.Role==PowerRole.Combat);
+        var utilities=Array.FindAll(available,p=>p.Role==PowerRole.Secondary);
+        if(combat.Length<2||utilities.Length==0)return;
+        var old=Data.Loadout;
+        var a=Array.Find(combat,p=>p.Id==old?.PowerA)??Array.Find(combat,p=>p==hero.DefaultA)??combat[0];
+        var b=Array.Find(combat,p=>p.Id==old?.PowerB&&p!=a)??Array.Find(combat,p=>p==hero.DefaultB&&p!=a)??Array.Find(combat,p=>p!=a);
+        // Older two-slot saves may have placed Flight, Speed or Force Field in either combat slot.
+        var utility=Array.Find(utilities,p=>p.Id==old?.SecondaryPower)??
+            Array.Find(utilities,p=>p.Id==old?.PowerA||p.Id==old?.PowerB)??
+            Array.Find(utilities,p=>p.Effect is PhaseShiftEffect)??utilities[0];
+        Data.Loadout=new HeroLoadout{SignatureId=Data.Loadout?.SignatureId,UnresolvedSignatureId=Data.Loadout?.UnresolvedSignatureId,HeroId=hero.Id,PowerA=a.Id,PowerB=b.Id,SecondaryPower=utility.Id,
             Primary=forge.ColorOrDefault(Data.Loadout?.Primary??hero.Primary,hero.Primary),
             Secondary=forge.ColorOrDefault(Data.Loadout?.Secondary??hero.Secondary,hero.Secondary)};
+        ValidateSignature();
     }
     public void AddXp(int amount) { Grant(amount, false, default, null); }
     /// Same grant as AddXp(amount), additionally telling listeners where it happened and why (HUD "+XP" popups).
@@ -205,6 +303,64 @@ public sealed class PlayerProgression : MonoBehaviour
         if (Data.Rooftops.Contains(id)) return false;
         Data.Rooftops.Add(id); AddXp(config.RooftopXp); return true;
     }
+    public ParkourCourseRecord ParkourRecord(string id, bool create = false)
+    {
+        if (string.IsNullOrEmpty(id)) return null;
+        if (Data.ParkourCourses == null) Data.ParkourCourses = new List<ParkourCourseRecord>();
+        var list = Data.ParkourCourses;
+        for (int i = 0; i < list.Count; i++) if (list[i].Id == id) return list[i];
+        if (!create) return null;
+        var created = new ParkourCourseRecord { Id = id };
+        list.Add(created);
+        return created;
+    }
+    public float BestParkourTime(string id)
+    {
+        var r = ParkourRecord(id);
+        return r != null && r.Completed && r.BestSeconds > 0f ? r.BestSeconds : 0f;
+    }
+    public bool HasCompletedParkour(string id) => ParkourRecord(id)?.Completed ?? false;
+    /// Records a rooftop parkour completion, updates personal best only when faster, and awards first-completion XP once
+    /// (plus a small personal-best bonus only when beating a prior record by at least 0.10s, preventing repeat XP farming).
+    public ParkourCompletionSummary RecordParkourCompletion(ParkourCourseDefinition course, float seconds, Vector3 finishPosition)
+    {
+        if (course == null || string.IsNullOrEmpty(course.Id))
+            return new ParkourCompletionSummary("", "", seconds, seconds, false, false, 0, Time.unscaledTime);
+        seconds = Mathf.Max(0.01f, seconds);
+        var record = ParkourRecord(course.Id, create: true);
+        bool firstCompletion = !record.Completed;
+        bool hadValidBest = record.Completed && record.BestSeconds > 0f && !float.IsNaN(record.BestSeconds) && !float.IsInfinity(record.BestSeconds);
+        bool newPersonalBest = !hadValidBest || seconds < record.BestSeconds;
+        bool beatRecordMeaningfully = hadValidBest && (record.BestSeconds - seconds) >= 0.10f;
+
+        record.Completed = true;
+        record.Completions = Mathf.Max(0, record.Completions) + 1;
+        if (newPersonalBest) record.BestSeconds = seconds;
+
+        int xp = 0;
+        if (!record.RewardClaimed)
+        {
+            record.RewardClaimed = true;
+            xp = Mathf.Max(0, course.FirstCompletionXp);
+        }
+        else if (beatRecordMeaningfully)
+        {
+            xp = Mathf.Max(0, course.PersonalBestXp);
+        }
+
+        if (xp > 0) Grant(xp, true, finishPosition, "parkour");
+        else { Save(); Changed?.Invoke(); }
+
+        return new ParkourCompletionSummary(
+            course.Id,
+            course.DisplayName,
+            seconds,
+            record.BestSeconds,
+            newPersonalBest,
+            firstCompletion,
+            xp,
+            Time.unscaledTime);
+    }
     public void Save()
     {
         if (string.IsNullOrEmpty(SavePath)) return;
@@ -247,6 +403,11 @@ public sealed class PlayerProgression : MonoBehaviour
             else if (RecoveredFrom != null) Debug.LogWarning("Progression recovered from " + RecoveredFrom + (error != null ? " (save unreadable: " + error + ")" : " (save missing)"));
         }
         if (loaded != null) Data = Repair(loaded);
+        NormalizeLoadedData();
+    }
+    void NormalizeLoadedData()
+    {
+        Data.DifficultyId=DifficultyDefinition.Resolve(Data.DifficultyId)?.Id??"normal";
         foreach (var d in definitions)
             if (d.InitiallyUnlocked && !Owns(d)) Data.Powers.Add(new PowerOwnership { Id = d.Id });
         foreach (var p in Data.Powers)
@@ -254,7 +415,14 @@ public sealed class PlayerProgression : MonoBehaviour
             var d = Array.Find(definitions, v => v.Id == p.Id);
             if (d != null) p.Tier = Mathf.Clamp(p.Tier, 0, d.Upgrades.Length);
         }
+        string previousLoadout=JsonUtility.ToJson(Data.Loadout);
+        bool expansionMigrated=MigratePowerExpansion();
         ValidateLoadout();
+        if(expansionMigrated||previousLoadout!=JsonUtility.ToJson(Data.Loadout))
+        {
+            Repairs.Add("Loadout repaired to current selectable roster");
+            Save(); // Repair is durable immediately, including before the first session or application quit.
+        }
         Changed?.Invoke();
     }
     void OnApplicationQuit() { Save(); }
@@ -323,6 +491,27 @@ public sealed class PlayerProgression : MonoBehaviour
             else { same.Progress = Mathf.Max(same.Progress, c.Progress); same.Completed |= c.Completed; same.Paid |= c.Paid; Note("duplicate challenge " + c.Id); }
         }
         d.Challenges = challenges;
+        if (d.ParkourCourses == null) d.ParkourCourses = new List<ParkourCourseRecord>();
+        var parkour = new List<ParkourCourseRecord>();
+        foreach (var p in d.ParkourCourses)
+        {
+            if (p == null || string.IsNullOrEmpty(p.Id)) { Note("empty parkour entry"); continue; }
+            p.Completions = Mathf.Max(0, p.Completions);
+            if (float.IsNaN(p.BestSeconds) || float.IsInfinity(p.BestSeconds) || p.BestSeconds < 0f) p.BestSeconds = 0f;
+            if (p.RewardClaimed || p.Completions > 0 || p.BestSeconds > 0f) p.Completed = true;
+            var same = parkour.Find(x => x.Id == p.Id);
+            if (same == null) parkour.Add(p);
+            else
+            {
+                same.Completions = Mathf.Max(same.Completions, p.Completions);
+                same.Completed |= p.Completed;
+                same.RewardClaimed |= p.RewardClaimed;
+                if (p.BestSeconds > 0f && (same.BestSeconds <= 0f || p.BestSeconds < same.BestSeconds))
+                    same.BestSeconds = p.BestSeconds;
+                Note("duplicate parkour " + p.Id);
+            }
+        }
+        d.ParkourCourses = parkour;
         if (d.Level > MaxLevel) { d.Level = MaxLevel; Note("level clamped"); }
         d.SessionsPlayed = Mathf.Max(0, d.SessionsPlayed); d.SessionsWon = Mathf.Clamp(d.SessionsWon, 0, d.SessionsPlayed);
         d.BestSessionScore = Mathf.Max(0, d.BestSessionScore); d.LastSessionXp = Mathf.Max(0, d.LastSessionXp);

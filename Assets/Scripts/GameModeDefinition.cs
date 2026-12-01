@@ -10,11 +10,20 @@ public sealed class GameModeDefinition : ScriptableObject
     [TextArea] public string Description;
     public int MenuOrder;
     public bool Playable=true;
+    [Tooltip("Expose this definition as a Home gameplay choice. Legacy/internal modes remain loadable when hidden.")]
+    public bool ShowOnHome;
     public PlayerSide Side;
     public ModeRules Rules;
     public EncounterDefinition[] Encounters;
     [Tooltip("Optional weighted / banded / district-aware / seeded encounter picks. Null = round robin over Encounters (the original behaviour).")] public EncounterSelection Selection;
     public ModeHud Hud=ModeHud.All;
+    [Header("Home menu card")]
+    [Tooltip("Hidden from the Home menu. The mode stays loadable by id (GameFlow.Select, verification, internal side behaviour) but is not a player-facing choice.")] public bool MenuHidden;
+    [Tooltip("Card tag above the glyph. Empty = derived from Side (01 / PROTECT, 02 / DISRUPT).")] public string MenuTag;
+    [Tooltip("Card tagline under the title. Empty = derived from Side.")] public string MenuTagline;
+    [Tooltip("Card glyph. Default Shield; the mode's identity, not its side, picks it.")] public MenuGlyph CardGlyph=MenuGlyph.Shield;
+    [Tooltip("Use CardAccent (a palette role) instead of the side's colour for this card.")] public bool UseCardAccent;
+    public CityColor CardAccent=CityColor.Cyan;
     [Header("Session conditions (zero disables a limit)")]
     public int SuccessGoal=5, FailureLimit=3, DefeatLimit=3;
     public float SessionSeconds=900f;
@@ -31,6 +40,9 @@ public sealed class GameModeDefinition : ScriptableObject
     [Tooltip("False: the pause menu offers only Resume and Return home, and ending the session goes straight Home.")] public bool ShowResults=true;
     public ResultsLayout Results=ResultsLayout.Objectives;
     [Tooltip("Optional session director (e.g. endless waves). Null: the session is driven by encounters only.")] public ModeDirector Director;
+    [Tooltip("Run-based temporary progression (Endless Fight): level 1 every run, kill XP, three-card picks. Off = the mode\n" +
+             "keeps today's persistent-only behaviour (Free Play, Hero/Villain, Battle Lab).")] public bool RunProgression;
+    [Tooltip("Data-driven day/dusk/night schedule. Null uses WorldLighting.DefaultCycle.")] public LightingCycle Lighting;
     [Header("Mission briefing (shown when the session starts; all three empty = no card)")]
     [Tooltip("The goal, one short line.")] public string BriefingGoal;
     [Tooltip("How you win, one short line (empty hides the row).")] public string BriefingWin;

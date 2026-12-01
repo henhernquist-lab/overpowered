@@ -19,12 +19,16 @@ public static class PrototypeBootstrap
         var follow=camera.GetComponent<ThirdPersonCamera>() ?? camera.gameObject.AddComponent<ThirdPersonCamera>();
         follow.target=hero.transform;camera.fieldOfView=tuning.Camera.FieldOfView;
         city.Art.ApplyRendering(camera); // far clip, per-layer cull distances, fog (CityArtSettings.Rendering)
+        new GameObject("Freeze indicator pool").AddComponent<FreezeIndicatorPool>().Initialize();
         new GameObject("World Session").AddComponent<WorldSession>().Initialize(tuning, city, controller);
         new GameObject("Feel Director").AddComponent<FeelDirector>().Initialize(WorldSession.Instance);
         new GameObject("NPC LOD").AddComponent<NpcLod>().Initialize(WorldSession.Instance, layout.NpcLod, city.Art.Rendering.ActorLayer);
         HumanoidPresentation.Create(hero,cc.height,controller,null,WorldSession.Instance.Progression.SelectedHero);
         var sun = new GameObject("Sun").AddComponent<Light>(); sun.type = LightType.Directional; sun.intensity = 1.2f; sun.transform.rotation = Quaternion.Euler(45,-35,0);
         RenderSettings.ambientLight = new Color(.45f,.5f,.6f);
+        var lighting=Resources.Load<WorldLighting>("WorldLighting");
+        if(lighting!=null)new GameObject("World lighting").AddComponent<WorldLightingDirector>().Initialize(WorldSession.Instance,sun,camera,lighting);
+        FireProjectilePool.Create(WorldSession.Instance);
         VisualPreset.ApplyTo(sun, city); // OFF unless Resources/VisualPreset is enabled: shadows, warm sun, trilight ambient, haze sky
         if (!Application.isBatchMode) { Cursor.lockState = CursorLockMode.Locked; Cursor.visible = false; }
         new GameObject("Prototype HUD").AddComponent<PrototypeHUD>(); // F3 debug panel, pause + Tab menus, defeated notice

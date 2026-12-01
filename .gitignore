@@ -58,6 +58,8 @@ ExportedObj/
 /Verification/Menus/save-*.json*
 /Verification/Forge/*.json*
 /Verification/Forge/save-path.txt
+/Verification/Parkour/saves/
+/Verification/Parkour/save-path.txt
 /Verification/FirstPerson/*.json*
 /Verification/FirstPerson/save-path.txt
 /Verification/Audio/save-*.json*
@@ -135,3 +137,47 @@ InitTestScene*.unity*
 /Verification/Balance/saves/
 /Verification/Ice/saves/
 /Verification/Sidekick/saves/
+
+# Phase 6 lighting verification saves
+/Verification/Lighting/saves/
+/Verification/Intro/saves/
+
+# Phase 8 spline route verification saves
+/Verification/Splines/saves/
+/Verification/Splines/**/saves/
+
+/Verification/Movement/saves/
+
+# Verification sandbox saves and process-local reload pointers (never player data).
+/Verification/StageFramework/saves/
+/Verification/StagedMissions/saves/
+/Verification/Roster/saves/
+/Verification/Roster/save-path.txt
+/Verification/City/save-path.txt
+/Verification/Secondary/saves/
+/Verification/Secondary/save-path.txt
+/Verification/Climbing/saves/
+/Verification/LaserPresentation/saves/
+/Verification/FireRedesign/saves/
+/Verification/LoadoutMatrix/save-path.txt
+
+Verification/PhaseShift/saves/
+Verification/PhaseShift/save-path.txt
+
+# Isolated combat-balance verification profiles.
+/Verification/CombatBalance/saves/
+
+/Verification/Difficulty/saves/
+
+# Final signature verification uses isolated process-local saves.
+/Verification/FinalSignatures/saves/
+
+# Combat Lab verification: isolated snapshots and compiler intermediates.
+/Verification/CombatLab/saves/
+/Verification/CombatLab/static/*.rsp
+/Verification/CombatLab/static/*.dll
+/Verification/CombatLab/static/*.pdb
+/Verification/CombatLab/static/*.runtimeconfig.json
+
+# Home Battle Lab route verification uses isolated profiles.
+/Verification/BattleLab/saves/

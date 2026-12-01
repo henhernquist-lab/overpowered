@@ -4,6 +4,7 @@ using UnityEngine;
 [CreateAssetMenu(menuName = "Overpowered/Game Tuning")]
 public sealed class GameTuning : ScriptableObject
 {
+    public CombatRangeSettings CombatRanges = new CombatRangeSettings();
     public MovementSettings Movement = new MovementSettings();
     public CitySettings City = new CitySettings();
     public NpcSettings Npcs = new NpcSettings();
@@ -21,11 +22,17 @@ public sealed class GameTuning : ScriptableObject
 }
 [Serializable] public sealed class MeleeSettings
 {
-    [Header("Combo string (tap E): punch -> punch -> kick finisher")]
-    [Tooltip("Hits in one string; the last one is the kick finisher.")] public int ComboLength = 3;
+    [Header("Without Super Strength: damage ranges before hero modifiers")]
+    public Vector2 BasicPunchDamage = new Vector2(25f, 30f);
+    public Vector2 BasicComboDamage = new Vector2(35f, 40f);
+    public Vector2 BasicHurricaneDamage = new Vector2(45f, 55f);
+    [Header("Combo string (tap E): punch -> Martelo kick finisher")]
+    [Tooltip("Hits in one string; the last one is the kick finisher.")] public int ComboLength = 2;
     [Tooltip("Seconds after a string hit within which the next tap continues the string; later taps restart it.")] public float ComboWindow = .9f;
-    [Tooltip("Finisher = the existing Hurricane Kick gesture with these extra multipliers on force and damage.")]
-    public float FinisherForceMultiplier = 1.6f, FinisherDamageMultiplier = 1.4f;
+    [Tooltip("Second E Martelo: force multiplier is additional to kick force; damage multiplier is relative to punch damage.")]
+    public float FinisherForceMultiplier = 1.6f, FinisherDamageMultiplier = 1.19f;
+    [Tooltip("Standalone RMB damage relative to punch; independent of the E combo finisher.")]
+    public float HurricaneDamageMultiplier = .34f;
     [Tooltip("Real seconds of hit pause on a landed finisher (through TimeArbiter, same rate limit as Feel).")] public float FinisherHitPauseSeconds = .07f;
     [Header("Charged heavy (hold E, release)")]
     [Tooltip("A press shorter than this is a tap (combo); longer charges a heavy punch released on key-up.")] public float HeavyTapThreshold = .2f;
@@ -39,9 +46,26 @@ public sealed class GameTuning : ScriptableObject
 [Serializable] public sealed class MovementSettings
 {
     public float WalkSpeed = PrototypeTuning.WalkSpeed, RunSpeed = PrototypeTuning.RunSpeed;
-    public float JumpSpeed = PrototypeTuning.JumpSpeed, Gravity = PrototypeTuning.Gravity;
-    public float FlightLift = PrototypeTuning.FlightLift, FlightForwardBoost = PrototypeTuning.FlightForwardBoost;
-    public float TurnResponse = 14f, GroundStickSpeed = 2f, FlightResponse = 3f;
+    public float JumpSpeed = 10f, Gravity = PrototypeTuning.Gravity;
+    [Tooltip("One universal air jump per landing; vertical speed replaces current fall speed.")]
+    public float AirJumpSpeed = 8.5f;
+    [Tooltip("Geometric mantle height above current feet, forward reach beyond capsule radius, motion speed, and allowed drop behind a parapet (metres / m/s).")]
+    public float MantleMinHeight = .25f, MantleMaxHeight = 1.8f, MantleReach = .65f, MantleSpeed = 5f, MantleMaxDrop = .75f;
+    [Header("Universal wall climbing")]
+    [Tooltip("Vertical and sideways wall travel speeds in m/s. Climbing is available to every hero without stamina.")]
+    public float ClimbSpeed = 5f, ClimbSideSpeed = 4f;
+    [Tooltip("Additional reach beyond the player capsule and maximum absolute wall-normal Y component.")]
+    public float ClimbLatchDistance = .5f, ClimbNormalYLimit = .25f;
+    [Tooltip("Reject narrow clutter and short objects even when their face is vertical.")]
+    public float ClimbMinimumWallHeight = 2.2f, ClimbMinimumWallWidth = 1.5f;
+    [Tooltip("Wall-jump push and upward speeds; re-latch delay prevents instant same-face repetition.")]
+    public float ClimbDetachPushSpeed = 5f, ClimbWallJumpSpeed = 8.5f, ClimbRelatchDelay = .35f;
+    [Tooltip("How far below a roof lip top-out may begin and the speed of its collision-checked lift/across motion.")]
+    public float ClimbTopOutDistance = 2.4f, ClimbTopOutSpeed = 5f;
+    public float FlightLift = 14f, FlightForwardBoost = PrototypeTuning.FlightForwardBoost;
+    public float TurnResponse = 14f, GroundStickSpeed = 2f, FlightResponse = 2.5f;
+    [Tooltip("Boost multiplier gained per second when activating flight (1 to FlightForwardBoost).") ]
+    public float FlightBoostAcceleration = 14f;
     public float Health = 100f, RespawnDelay = 3f, Energy = 100f, EnergyRecharge = 12f;
     public float KillPlane = -30f, Height = 1.8f, Radius = .38f;
 }
@@ -65,6 +89,17 @@ public sealed class GameTuning : ScriptableObject
     public float Height = 1.8f, Radius = .35f, Acceleration = 20f, AngularSpeed = 360f, NavSampleRadius = 5f;
     public float DestroyDelay = 1.5f, MinimumWanderDistance = 2f, DetectionRange = 100f;
     public Color CivilianColor = new Color(.9f,.75f,.32f), CopColor = new Color(.08f,.2f,.65f), HeroColor = new Color(.85f,.15f,.15f);
+    [Header("Routes (geometry lives in CityLayout.Routes)")]
+    [Tooltip("Police walking a patrol route when not responding (m/s). Civilians walk routes at CivilianSpeed.")] public float PatrolSpeed = 2.2f;
+    [Tooltip("Per-walker speed variation: x (1 +/- this), seeded per NPC.")] [Range(0f,.5f)] public float RouteSpeedJitter = .12f;
+    [Tooltip("Near walkers steer the NavMeshAgent at a point this far ahead on the route (m); re-path when it moved RouteRepathDistance.")] public float RouteLookahead = 4f, RouteRepathDistance = 1.5f;
+    [Tooltip("Rejoin radius: a walker within this distance of its route line is on it (m). One pushed farther than RouteLeaveDistance walks back.")] public float RejoinRadius = 1.5f, RouteLeaveDistance = 4f;
+    [Tooltip("Chance a walker takes a street-crossing transfer to another route when it passes one.")] [Range(0f,1f)] public float TransferChance = .1f;
+    [Tooltip("Far riders: an initial offset from the route line fades out over this time (s), so starting the rail never snaps the body.")] public float RailBlendSeconds = 1.5f;
+    [Tooltip("Far riders: if something else moved the body more than this from its rail position (m), the rider hands back to the NavMeshAgent.")] public float RailDisplacement = .75f;
+    [Tooltip("A walker that has not reached its join point in this time re-picks the nearest route (s).")] public float JoinTimeout = 20f;
+    [Tooltip("Nearest-route search radius when joining or rejoining (m); none within it = the old sidewalk wander.")] public float RouteSearchRadius = 250f;
+    [Tooltip("A near walker that made no progress along its route for this long turns around and re-paths (s).")] public float RouteStuckSeconds = 3f;
 }
 [Serializable] public sealed class ProgressionSettings
 {
@@ -115,16 +150,21 @@ public sealed class GameTuning : ScriptableObject
 }
 [Serializable] public sealed class CameraSettings
 {
-    public float Sensitivity = 3.5f, Pitch = 16f, MinimumPitch = -10f, MaximumPitch = 65f, LookHeight = 1.05f;
+    public float Sensitivity = 3.5f, Pitch = 16f, MinimumPitch = -85f, MaximumPitch = 65f, LookHeight = 1.05f;
     public Vector3 Offset = new Vector3(0,2.6f,-6.5f);
     public float CollisionRadius = .2f, CollisionInset = .1f, FieldOfView = 65f;
     public KeyCode ViewToggle = KeyCode.B;
     public float EyeHeight = 1.62f, FirstPersonNearClip = .03f, EyeCollisionRadius = .15f;
-    public float FirstPersonMinimumPitch = -85f, FirstPersonMaximumPitch = 85f;
+    public float FirstPersonMinimumPitch = -89f, FirstPersonMaximumPitch = 85f;
     public float FlightFovIncrease = 5f, FlightFovSpeed = 8f, FlightFovResponse = 5f;
 }
 [Serializable] public sealed class FeelSettings
 {
+    [Header("Pooled Cartoon FX heavy impacts")]
+    public GameObject CartoonImpact;
+    public bool CartoonImpacts=true;
+    public int CartoonPoolSize=4;
+    public float CartoonMinimumInterval=.18f, CartoonLifetime=.8f;
     [Header("Heavy hit definition")]
     [Tooltip("An outgoing CombatImpact.Blast that touches at least one body/NPC is HEAVY at or above this impulse (N·s). Super Strength punch 1350, kick 2025, synergies 1500-3400 = heavy; Forge basic melee 160 and Fire Blast 450 = light.")]
     public float HeavyImpulse = 1000f;
